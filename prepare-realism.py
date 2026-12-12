@@ -66,8 +66,16 @@ def html(s):
     s=re.sub(r'<select\b[^>]*>.*?</select>',select,s,flags=re.S|re.I)
     s=s.replace('Generated details','Optional generated details')
     s=s.replace('Build the 3D map','Build realistic 3D city')
-    s=s.replace('</body>','<div class="realism-credit">OpenWorld HD · Street materials by <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven (CC0)</a> · Building shapes and locations from open map data; facades are approximations.</div></body>')
+    s=s.replace('<button id="build"', '<p class="realism-credit">Photographic street materials by <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven (CC0)</a>. Building geometry is based on map data; facade appearance is estimated.</p><button id="build"',1)
     return s
 edit('index.html',html)
 with (src/'app.css').open('a') as f:f.write('\n.realism-credit{font-size:11px;color:#777;padding:8px 12px;line-height:1.4}.realism-credit a{color:inherit} @media(max-width:600px){button.primary{min-height:44px}.checks{gap:8px}}\n')
+with (src/'app.css').open('a') as f:f.write("""
+:root{--bg:#181b1c;--bg-2:#1d2122;--panel:#242829;--panel-2:#303637;--line:#3a4242;--line-2:#596160;--text:#f2f1e9;--muted:#b0b8b2;--accent:#557b6b;--accent-2:#416457;--cyan:#b8d7c6;--orange:#c2b89e;--radius:5px}
+header{background:#1d2122}header::after{display:none}.wordmark{font-family:Inter,system-ui,sans-serif;font-weight:600;letter-spacing:-.02em}
+.step.active{box-shadow:none;border-color:#78998b}.stepper,.stepper li,.stepper li button,.check{border-radius:5px}
+#panel{gap:9px}.step{padding:12px}.step h2{font-size:15px}.realism-credit{color:var(--muted);font-size:12px;padding:0}
+button.primary{color:#fff}.stepper{background:var(--bg-2)}
+@media(max-width:600px){.check{white-space:normal;min-height:36px}.step-body{gap:11px}input[type=search],select{min-height:40px}}
+""")
 print('Realism upgrade prepared.')
