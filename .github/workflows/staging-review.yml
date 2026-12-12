@@ -27,6 +27,7 @@ jobs:
           cd ..
           python3 prepare-realism.py
           python3 prepare-district.py
+          python3 prepare-facade-kit.py
           cd upstream
           for f in apps/web/src/{asset-buildings,mesh,app}.js; do node --check "$f"; done
           npx -y pnpm@10.10.0 install --frozen-lockfile
