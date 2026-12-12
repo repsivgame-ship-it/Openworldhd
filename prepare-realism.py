@@ -94,12 +94,14 @@ def mesh(s):
     s=s.replace('const { style, house, material, pick, shopPick, shop, heritage, wallColour, roofKind, roofColour } = chooseStyle(', 'let { style, house, material, pick, shopPick, shop, heritage, wallColour, roofKind, roofColour } = chooseStyle(',1)
     s=s.replace('    const facade = kit.facade(style, pick, wallColour, material);',"    if(proj.lat0>18 && proj.lat0<32 && proj.lon0>-88 && proj.lon0<-75 && !heritage && !house && style!=='industrial') { if(!/glass|brick|stone/.test(String(b.tags?.['building:material']||''))) {style=eavesH>24 ? (pick<.58?'modern':'concrete') : (pick<.4?'modern':'concrete');material=null;} shop=/retail|commercial|mixed/.test(String(b.tags?.building||b.tags?.usage||'')); }\n    const facade = kit.facade(style, pick, wallColour, material);",1)
     s=s.replace('  const terrain = buildTerrain(', '  const assetBuildings = makeAssetBuildings(group, localRoads, radius);\n  const terrain = buildTerrain(',1)
+    # Allocate the limited high-detail mesh budget at the player area first.
+    s=s.replace('for (const [bi, b] of buildings.entries()) {','for (const [bi, b] of [...buildings.entries()].map(([i,b])=>[i,b,Math.hypot(...centroid(ringToLocal(b.outer,proj)))]).sort((a,b)=>a[2]-b[2])) {',1)
     marker_asset='    const facade = kit.facade(style, pick, wallColour, material);'
     if marker_asset not in s:raise RuntimeError('Asset hook missing')
     s=s.replace(marker_asset,"    if(assetBuildings.add({ring:outer, holes, height:eavesH, ground:gMin, style, heritage, house, minH})) { footprints.push(outer); kept++; continue; }\n"+marker_asset,1)
     marker2='const shopTile = shopOk && kit.shop(shopPick, GROUND_FLOOR);'
     if marker2 not in s:raise RuntimeError('Facade hook missing')
-    s=s.replace(marker2,marker2+'\n    const moduleHeight = !minH && !heritage && !house && !holes.length && eavesH > 5 && eavesH < 65 && (style!==\'modern\' || eavesH<25) ? facadeModules.add(outer,gMin,top,floorH,pick,style) : 0;\n    if (!moduleHeight) architecture.wall(outer, gMin + (shopOk ? GROUND_FLOOR : 0), top, floorH, facade.bay, style, shopOk);',1)
+    s=s.replace(marker2,marker2+'\n    const moduleHeight = !minH && !heritage && !house && !holes.length && eavesH > 5 && style!==\'industrial\' ? facadeModules.add(outer,gMin,top,floorH,pick,style) : 0;\n    if (!moduleHeight) architecture.wall(outer, gMin + (shopOk ? GROUND_FLOOR : 0), top, floorH, facade.bay, style, shopOk);',1)
     s=s.replace('      if (shopOk) {\n        const split = gMin + GROUND_FLOOR;', '      if (moduleHeight && ri===0) {\n        addWalls(ring,base,gMin,gMin,floorH,facade.bay,part(facade.material));\n        if (top > gMin+moduleHeight+.01) addWalls(ring,gMin+moduleHeight,top,gMin+moduleHeight,floorH,facade.bay,part(facade.material),r);\n      } else if (shopOk) {\n        const split = gMin + GROUND_FLOOR;',1)
     s=s.replace('// ---- trees\n','architecture.addTo(group);\n  assetBuildings.finish();\n  facadeModules.finish();\n  // ---- trees\n',1)
     marker='terrain.sink(onRoad, 0.3);'
@@ -116,6 +118,7 @@ def app(s):
     s,n=re.subn(r'(state\.model\s*=\s*group;)',r'refineScene(group);\n  \1',s,count=1)
     if n!=1:raise RuntimeError('Model hook missing')
     s=s.replace('group.userData = {','group.userData = {\n    ...group.userData,',1)
+    s=s.replace('scene.background = new THREE.Color(0xbfd1e5);','scene.background = new THREE.Color(0xbfd1e5);\nscene.fog = new THREE.FogExp2(0xc5d5e0,.0013);',1)
     s=s.replace('0x887563,1.35','0x807d72,.8').replace('0xffefd6, 2.65','0xfff0da, 2.35').replace('toneMappingExposure=1.05','toneMappingExposure=.92')
     s=s.replace('camera, controls, scene, renderer };','camera, controls, scene, renderer, focusShadows };',1)
     s=s.replace('const need = VISIBLE[o.name];',"if (o.name === 'street-props') o.visible = $('genProps').checked;\n    const need = VISIBLE[o.name];",1)
