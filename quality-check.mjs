@@ -33,6 +33,19 @@ try{
  await page.evaluate(()=>{const b=document.getElementById('download');b.disabled=false;b.click();});
  const d=await dl;await d.saveAs(out+'/brickell-200m.glb');
  const glb=await fs.readFile(out+'/brickell-200m.glb');if(glb.toString('ascii',0,4)!=='glTF')throw Error('Invalid GLB');
- report.glbBytes=glb.length;await fs.writeFile(out+'/metrics.json',JSON.stringify(report,null,2));
+ report.glbBytes=glb.length;
+ // Validate the actual exported binary scene (not the in-memory source model).
+ if(process.env.TEST_URL===undefined){
+  await fs.copyFile(out+'/brickell-200m.glb','www/Openworldhd/quality-model.glb');
+  report.reimport=await page.evaluate(async()=>{
+    const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+    const result=await new GLTFLoader().loadAsync('./quality-model.glb');
+    let meshes=0,triangles=0,invalid=0;
+    result.scene.traverse(o=>{if(!o.isMesh)return;meshes++;const p=o.geometry.getAttribute('position');triangles+=(o.geometry.index?.count||p.count)/3;for(let i=0;i<p.array.length;i++)if(!Number.isFinite(p.array[i]))invalid++;});
+    if(!meshes||invalid)throw Error('Export failed roundtrip geometry validation');
+    return {meshes,triangles,invalid};
+  });
+ }
+ await fs.writeFile(out+'/metrics.json',JSON.stringify(report,null,2));
  console.log('QUALITY_METRICS '+JSON.stringify(report));
 }finally{await fs.writeFile(out+'/browser-log.txt',errors.join('\n'));await browser.close();}
