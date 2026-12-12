@@ -25,7 +25,7 @@ if(done.filter(m=>['building','tower','shop','home'].includes(m.kind)).length<6)
 async function material(id,slug){
  const m=JSON.parse((await get('https://api.polyhaven.com/files/'+slug)).toString());
  for(const [suffix,channel,res] of [['diff','diff','2k'],['nor','nor_gl','1k'],['rough','rough','1k']]){
- try{const b=await get(m[channel][res].jpg.url);if(b[0]!==255||b[1]!==216)throw Error('not jpg');await fs.writeFile(dir+'/'+id+'-'+suffix+'.jpg',b);console.log('GAME_MATERIAL',id,suffix,b.length)}catch(e){if(suffix==='diff')throw e;}
+ try{const entry=m[Object.keys(m).find(k=>k.toLowerCase()===channel)]?.[res]?.jpg;const url=entry?.url||('https://dl.polyhaven.org/file/ph-assets/Textures/jpg/'+res+'/'+slug+'/'+slug+'_'+channel+'_'+res+'.jpg');const b=await get(url);if(b[0]!==255||b[1]!==216)throw Error('not jpg');await fs.writeFile(dir+'/'+id+'-'+suffix+'.jpg',b);console.log('GAME_MATERIAL',id,suffix,b.length)}catch(e){console.warn('GAME_MATERIAL_SKIP',id,suffix,e.message);if(suffix==='diff')throw e;}
  }
 }
 await Promise.all([material('road','asphalt_02'),material('walk','concrete_pavement_02'),material('grass','leafy_grass')]);
