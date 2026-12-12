@@ -1,0 +1,45 @@
+name: Build and publish OpenWorld HD
+on:
+  push:
+    branches: [main]
+    paths: ['hd.patch', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/configure-pages@v5
+      - name: Fetch pinned upstream and apply HD changes
+        run: |
+          mkdir upstream
+          curl --fail --location --retry 3 https://codeload.github.com/perezjoan/opengeoworld/tar.gz/2c42aa20157a79dc4f46555a4166711585046fd8 | tar -xz --strip-components=1 -C upstream
+          cd upstream
+          git apply --unidiff-zero ../hd.patch
+          npx -y pnpm@10.10.0 install --frozen-lockfile
+          OGW_BASE_PATH="/${GITHUB_REPOSITORY#*/}" node scripts/build.mjs
+          cp LICENSE dist/LICENSE
+          touch dist/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: upstream/dist
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4
