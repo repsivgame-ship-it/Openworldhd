@@ -11,7 +11,7 @@ function texture(name, type='diff') {
   }).catch(()=>null);
 }
 export function loadRealMaterials(){
-  return pending ??= Promise.all(['asphalt','pavement','facade'].map(async name=>{
+  return pending ??= Promise.all(['asphalt','pavement','facade','grass'].map(async name=>{
     const [diff,nor,rough]=await Promise.all(['diff','nor','rough'].map(type=>texture(name,type)));
     if(diff)assets[name]={diff,nor,rough};
   }));
@@ -71,4 +71,27 @@ export function refineScene(group){
     }
   });
   group.userData.realism='OpenWorld HD: Poly Haven road and pavement materials; generic building facades';
+}
+
+/** Use physical-scale, repeating ground textures instead of an aerial map. */
+export function upgradeGround(mesh, size, isGreen) {
+  const geo=mesh.geometry, pos=geo.getAttribute('position'), ind=geo.getIndex();
+  if(!ind || !assets.pavement?.diff || !assets.grass?.diff)return;
+  const make=(key,metres)=>{
+    const a=assets[key];
+    const tex=t=>{if(!t)return null;const c=t.clone();c.repeat.set(2*size/metres,2*size/metres);c.needsUpdate=true;return c;};
+    const m=new THREE.MeshStandardMaterial({map:tex(a.diff),normalMap:tex(a.nor),roughnessMap:tex(a.rough),roughness:a.rough?1:.92,metalness:0});
+    m.normalScale.set(.35,.35);m.name='ground-'+key;return m;
+  };
+  const hard=[],green=[];
+  for(let i=0;i<ind.count;i+=3){
+    const a=ind.getX(i),b=ind.getX(i+1),c=ind.getX(i+2);
+    const x=(pos.getX(a)+pos.getX(b)+pos.getX(c))/3;
+    const n=-(pos.getZ(a)+pos.getZ(b)+pos.getZ(c))/3;
+    (isGreen(x,n)?green:hard).push(a,b,c);
+  }
+  geo.setIndex(hard.concat(green));geo.clearGroups();
+  if(hard.length)geo.addGroup(0,hard.length,0);
+  if(green.length)geo.addGroup(hard.length,green.length,1);
+  mesh.material=[make('pavement',2.4),make('grass',2)];
 }
