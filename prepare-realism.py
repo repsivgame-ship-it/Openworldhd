@@ -7,6 +7,7 @@ assets.mkdir(parents=True,exist_ok=True)
 shutil.copyfile('real-materials.js',src/'real-materials.js')
 shutil.copyfile('architecture.js',src/'architecture.js')
 shutil.copyfile('urban-props.js',src/'urban-props.js')
+shutil.copyfile('asset-buildings.js',src/'asset-buildings.js')
 ua={'User-Agent':'OpenWorldHD/2.0 (build-time texture importer; github.com/repsivgame-ship-it/Openworldhd)'}
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url,headers=ua),timeout=30) as f:return f.read()
@@ -86,15 +87,19 @@ def roads(s):
     return s+"\nexport function createRoadKit(...args){ return upgradeRoadKit(createOriginalRoadKit(...args)); }\n"
 edit('src/roads.js',roads)
 def mesh(s):
-    s="import { upgradeGround } from './real-materials.js';\nimport { makeArchitecture } from './architecture.js';\nimport { addUrbanProps } from './urban-props.js';\n"+s
+    s="import { upgradeGround } from './real-materials.js';\nimport { makeArchitecture } from './architecture.js';\nimport { addUrbanProps } from './urban-props.js';\nimport { makeAssetBuildings } from './asset-buildings.js';\n"+s
     s=s.replace('const group = new THREE.Group();','const group = new THREE.Group();\n  const architecture = makeArchitecture();',1)
     # Regional styles: do not cover Miami towers with European shutters or cloned restaurants.
     s=s.replace('const { style, house, material, pick, shopPick, shop, heritage, wallColour, roofKind, roofColour } = chooseStyle(', 'let { style, house, material, pick, shopPick, shop, heritage, wallColour, roofKind, roofColour } = chooseStyle(',1)
     s=s.replace('    const facade = kit.facade(style, pick, wallColour, material);',"    if(proj.lat0>18 && proj.lat0<32 && proj.lon0>-88 && proj.lon0<-75 && !heritage && !house && style!=='industrial') { if(!/glass|brick|stone/.test(String(b.tags?.['building:material']||''))) {style=eavesH>24 ? (pick<.58?'modern':'concrete') : (pick<.4?'modern':'concrete');material=null;} shop=/retail|commercial|mixed/.test(String(b.tags?.building||b.tags?.usage||'')); }\n    const facade = kit.facade(style, pick, wallColour, material);",1)
+    s=s.replace('  const terrain = buildTerrain(', '  const assetBuildings = makeAssetBuildings(group, localRoads, radius);\n  const terrain = buildTerrain(',1)
+    marker_asset='    const facade = kit.facade(style, pick, wallColour, material);'
+    if marker_asset not in s:raise RuntimeError('Asset hook missing')
+    s=s.replace(marker_asset,"    if(assetBuildings.add({ring:outer, holes, height:eavesH, ground:gMin, style, heritage, house, minH})) { footprints.push(outer); kept++; continue; }\n"+marker_asset,1)
     marker2='const shopTile = shopOk && kit.shop(shopPick, GROUND_FLOOR);'
     if marker2 not in s:raise RuntimeError('Facade hook missing')
     s=s.replace(marker2,marker2+'\n    architecture.wall(outer, gMin + (shopOk ? GROUND_FLOOR : 0), top, floorH, facade.bay, style, shopOk);',1)
-    s=s.replace('// ---- trees\n','architecture.addTo(group);\n  // ---- trees\n',1)
+    s=s.replace('// ---- trees\n','architecture.addTo(group);\n  assetBuildings.finish();\n  // ---- trees\n',1)
     marker='terrain.sink(onRoad, 0.3);'
     if marker not in s:raise RuntimeError('Ground hook missing')
     s=s.replace(marker,marker+"\n  if (!ortho) {\n    const greenAt = polygonIndex((nature?.vegetation || []).map(toLocalPoly).filter(p => p.outer.length >= 3));\n    upgradeGround(terrain.mesh, size, (x,n) => !onRoad(x,n) && greenAt(x,n));\n  }",1)
@@ -103,8 +108,8 @@ def mesh(s):
     return s.replace(marker3,"  const noProps = polygonIndex(footprints.map(outer => ({outer, holes: []})));\n  const carriageway = carriagewayIndex(localRoads);\n  addUrbanProps(group, {roads: localRoads, radius, terrainAt, blocked:(x,n)=>noProps(x,n)||!!waterAt(x,n)||carriageway(x,n), lat:proj.lat0, lon:proj.lon0});\n"+marker3,1)
 edit('src/mesh.js',mesh)
 def app(s):
-    s="import { loadRealMaterials, refineScene } from './real-materials.js';\nimport { loadUrbanProps } from './urban-props.js';\n"+s
-    s,n=re.subn(r'async function build\(\)\s*\{',lambda m:m.group(0)+'\n  await Promise.all([loadRealMaterials(), loadUrbanProps()]);',s,count=1)
+    s="import { loadRealMaterials, refineScene } from './real-materials.js';\nimport { loadUrbanProps } from './urban-props.js';\nimport { loadBuildingAssets } from './asset-buildings.js';\n"+s
+    s,n=re.subn(r'async function build\(\)\s*\{',lambda m:m.group(0)+'\n  await Promise.all([loadRealMaterials(), loadUrbanProps(), loadBuildingAssets()]);',s,count=1)
     if n!=1:raise RuntimeError('Build hook missing')
     s,n=re.subn(r'(state\.model\s*=\s*group;)',r'refineScene(group);\n  \1',s,count=1)
     if n!=1:raise RuntimeError('Model hook missing')
@@ -131,7 +136,7 @@ def html(s):
     s=s.replace('<button id="build"', '<label class="check"><input type="checkbox" id="genProps" checked> 3D street props (estimated placement)</label><button id="build"',1)
     s=s.replace('Generated details','Optional generated details')
     s=s.replace('Build the 3D map','Build realistic 3D city')
-    s=s.replace('<button id="build"', '<p class="realism-credit">Photographic street materials by <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven (CC0)</a>. Building geometry is based on map data; facade appearance is estimated.</p><button id="build"',1)
+    s=s.replace('<button id="build"', '<p class="realism-credit">Photographic street materials by <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven (CC0)</a>. Map footprints and height estimates are matched to imported CC0 building models where proportions fit; other buildings use the original generator.</p><button id="build"',1)
     return s
 edit('index.html',html)
 with (src/'app.css').open('a') as f:f.write('\n.realism-credit{font-size:11px;color:#777;padding:8px 12px;line-height:1.4}.realism-credit a{color:inherit} @media(max-width:600px){button.primary{min-height:44px}.checks{gap:8px}}\n')
