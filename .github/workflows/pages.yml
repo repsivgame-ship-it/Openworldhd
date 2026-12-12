@@ -2,7 +2,7 @@ name: Build and publish OpenWorld HD
 on:
   push:
     branches: [main]
-    paths: ['hd.patch', '.github/workflows/pages.yml']
+    paths: ['hd.patch.b64', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +24,7 @@ jobs:
         run: |
           mkdir upstream
           curl --fail --location --retry 3 https://codeload.github.com/perezjoan/opengeoworld/tar.gz/2c42aa20157a79dc4f46555a4166711585046fd8 | tar -xz --strip-components=1 -C upstream
+          base64 -d hd.patch.b64 | gzip -d > hd.patch
           cd upstream
           git apply --unidiff-zero ../hd.patch
           npx -y pnpm@10.10.0 install --frozen-lockfile
