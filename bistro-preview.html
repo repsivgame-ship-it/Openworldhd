@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bistro review</title><style>body{margin:0;overflow:hidden;background:#262a2e}canvas{display:block}#info{position:absolute;bottom:0;left:0;padding:5px;background:#222c;color:white;font:12px sans-serif}</style><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script><div id="info">Amazon Lumberyard Bistro (2017), CC BY 4.0 • converted by qian-o</div><script type="module">
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;document.body.append(renderer.domElement);
+const scene=new T.Scene();scene.background=new T.Color(0xb8cde0);const pmrem=new T.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.65;
+const sun=new T.DirectionalLight(0xffeddb,2.4);sun.position.set(-30,60,25);scene.add(sun,new T.HemisphereLight(0xe4efff,0x89796a,.8));
+const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.1,1000);
+try{
+ const kt=new KTX2Loader().setTranscoderPath('/three/examples/jsm/libs/basis/').detectSupport(renderer);
+ const g=await new GLTFLoader().setKTX2Loader(kt).loadAsync('/assets/BistroExterior.gltf');
+ scene.add(g.scene);g.scene.updateMatrixWorld(true);const box=new T.Box3().setFromObject(g.scene),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());
+ let meshes=0,tris=0;g.scene.traverse(o=>{if(o.isMesh){meshes++;tris+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;}});
+ window.info={bounds:[box.min.toArray(),box.max.toArray()],size:size.toArray(),meshes,tris};
+ window.view=(eye,target)=>{camera.position.fromArray(eye);camera.lookAt(...target);renderer.render(scene,camera);};
+ window.view([center.x+size.x*.62,box.min.y+size.y*1.35,center.z+size.z*.62],center.toArray());
+ window.sample=()=>{
+ const ray=new T.Raycaster(),down=new T.Vector3(0,-1,0),hits=[];const objects=[];g.scene.traverse(o=>{if(o.isMesh&&/road|street|pavement|ground|sidewalk/i.test(o.name+' '+o.material?.name))objects.push(o)});
+ for(let ix=1;ix<8;ix++)for(let iz=1;iz<8;iz++){const x=box.min.x+size.x*ix/8,z=box.min.z+size.z*iz/8;ray.set(new T.Vector3(x,box.max.y+1,z),down);const hit=ray.intersectObjects(objects,false)[0];if(hit&&hit.point.y<box.min.y+size.y*.25)hits.push(hit.point.toArray());}
+ return hits;};
+ window.ready=true;
+}catch(e){window.failure=String(e);console.error(e);}
+</script>
