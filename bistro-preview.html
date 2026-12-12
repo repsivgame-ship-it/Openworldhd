@@ -1,17 +1,18 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bistro review</title><style>body{margin:0;overflow:hidden;background:#262a2e}canvas{display:block}#info{position:absolute;bottom:0;left:0;padding:5px;background:#222c;color:white;font:12px sans-serif}</style><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script><div id="info">Amazon Lumberyard Bistro (2017), CC BY 4.0 • converted by qian-o</div><script type="module">
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bistro review</title><style>body{margin:0;overflow:hidden;background:#262a2e}canvas{display:block}#info{position:absolute;bottom:0;left:0;padding:5px;background:#222c;color:white;font:12px sans-serif}</style><style>#loading{position:absolute;inset:0;display:grid;place-items:center;background:#202529;color:#ddd;font:16px system-ui}#loading[hidden]{display:none}#tools{position:absolute;top:12px;right:12px;display:flex;gap:8px}button{background:#242a30dd;color:#fff;border:1px solid #fff6;padding:10px;font:14px system-ui;border-radius:4px}#joy{position:absolute;left:20px;bottom:40px;width:110px;height:110px;border:1px solid #fff7;border-radius:50%;background:#0005;touch-action:none}#knob{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:#fff9;pointer-events:none}canvas{touch-action:none}@media(pointer:fine){#joy{display:none}}</style><script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script><div id="info">Amazon Lumberyard Bistro (2017), CC BY 4.0 • converted by qian-o</div><div id="loading">Lade die vollständige Straßenumgebung …</div><div id="tools"><button id="mode">Drohne</button><button id="reset">Startpunkt</button></div><div id="joy"><div id="knob"></div></div><script type="module">
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
+import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;document.body.append(renderer.domElement);
+const renderer=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});renderer.setSize(innerWidth,innerHeight);renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;document.body.append(renderer.domElement);
 const scene=new T.Scene();scene.background=new T.Color(0xb8cde0);const pmrem=new T.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.65;
-const sun=new T.DirectionalLight(0xffeddb,2.4);sun.position.set(-30,60,25);scene.add(sun,new T.HemisphereLight(0xe4efff,0x89796a,.8));
+const sun=new T.DirectionalLight(0xffeddb,2.4);sun.position.set(-30,60,25);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-65,right:65,top:65,bottom:-65,near:1,far:180});sun.shadow.normalBias=.045;sun.shadow.bias=-.00015;scene.add(sun,new T.HemisphereLight(0xe4efff,0x89796a,.7));
 const camera=new T.PerspectiveCamera(65,innerWidth/innerHeight,.1,1000);
 try{
  const kt=new KTX2Loader().setTranscoderPath('/three/examples/jsm/libs/basis/').detectSupport(renderer);
  const g=await new GLTFLoader().setKTX2Loader(kt).loadAsync('/assets/BistroExterior.gltf');
  scene.add(g.scene);g.scene.updateMatrixWorld(true);const box=new T.Box3().setFromObject(g.scene),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());
- let meshes=0,tris=0;g.scene.traverse(o=>{if(o.isMesh){meshes++;tris+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;}});
+ let meshes=0,tris=0;g.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;for(const m of [].concat(o.material)){m.envMapIntensity=.5;if(m.map)m.map.anisotropy=4;if(m.normalMap)m.normalScale.set(.65,.65);m.roughness=Math.max(.35,m.roughness??.75);}meshes++;tris+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;}});
  window.info={bounds:[box.min.toArray(),box.max.toArray()],size:size.toArray(),meshes,tris};
  window.view=(eye,target)=>{camera.position.fromArray(eye);camera.lookAt(...target);renderer.render(scene,camera);};
  window.view([center.x+size.x*.62,box.min.y+size.y*1.35,center.z+size.z*.62],center.toArray());
@@ -19,6 +20,28 @@ try{
  const ray=new T.Raycaster(),down=new T.Vector3(0,-1,0),hits=[];const objects=[];g.scene.traverse(o=>{if(o.isMesh&&/road|street|pavement|ground|sidewalk/i.test(o.name+' '+o.material?.name))objects.push(o)});
  for(let ix=1;ix<8;ix++)for(let iz=1;iz<8;iz++){const x=box.min.x+size.x*ix/8,z=box.min.z+size.z*iz/8;ray.set(new T.Vector3(x,box.max.y+1,z),down);const hit=ray.intersectObjects(objects,false)[0];if(hit&&hit.point.y<box.min.y+size.y*.25)hits.push(hit.point.toArray());}
  return hits;};
+ // Walk only on the existing modeled street surfaces. Use metre-scale eye height.
+ const ground=[],solid=[],ray=new T.Raycaster(),down=new T.Vector3(0,-1,0),pos=new T.Vector3(-40.73822312636792,2.0905894700004646,-18.78006746197866),start=pos.clone();
+ let walking=true,yaw=-Math.PI*.72,pitch=0,manual=false,last=performance.now(),drag=null,jx=0,jy=0;
+ const keys=new Set(),el=renderer.domElement;
+ g.scene.traverse(o=>{if(!o.isMesh)return;o.geometry.computeBoundingBox();const b=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);const n=o.name+' '+o.material?.name;if(/road|street|pavement|ground|sidewalk/i.test(n))ground.push(o);if(b.max.y-b.min.y>.25&&b.max.y>0.6&&b.min.y<3.8&&!/sky|leaf|leaves|grass/i.test(n))solid.push({o,b});});
+ function floorAt(x,z,y){ray.set(new T.Vector3(x,y+1,z),down);ray.far=3.8;const h=ray.intersectObjects(ground,false)[0];return h?.point.y;}
+ function move(dx,dz){const length=Math.hypot(dx,dz);if(length<.0001)return;const d=new T.Vector3(dx,0,dz).normalize();if(walking){const q=pos.clone().add(new T.Vector3(dx,0,dz));const floor=floorAt(q.x,q.z,pos.y);if(!Number.isFinite(floor)||Math.abs(floor+1.72-pos.y)>.45)return;
+  for(const height of [.25,1.05,1.65]){const p=new T.Vector3(pos.x,pos.y-1.72+height,pos.z);ray.set(p,d);ray.far=length+.32;const hits=solid.filter(({b})=>p.x>=b.min.x-1&&p.x<=b.max.x+1&&p.z>=b.min.z-1&&p.z<=b.max.z+1&&p.y>=b.min.y-.1&&p.y<=b.max.y+.1).map(x=>x.o);if(ray.intersectObjects(hits,false).length)return;}
+  pos.set(q.x,floor+1.72,q.z);
+ }else{pos.x+=dx;pos.z+=dz;}}
+ function render(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(manual){const f=(keys.has('KeyW')?1:0)-(keys.has('KeyS')?1:0)-jy,r=(keys.has('KeyD')?1:0)-(keys.has('KeyA')?1:0)+jx,speed=(walking?4:18)*dt;move((Math.cos(yaw)*r-Math.sin(yaw)*f)*speed,(-Math.sin(yaw)*r-Math.cos(yaw)*f)*speed);if(!walking){if(keys.has('KeyQ'))pos.y-=8*dt;if(keys.has('KeyE'))pos.y+=8*dt;}camera.position.copy(pos);camera.rotation.order='YXZ';camera.rotation.set(pitch,yaw,0);}renderer.render(scene,camera);}
+ addEventListener('keydown',e=>{manual=true;keys.add(e.code);});addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',()=>keys.clear());
+ el.onpointerdown=e=>{manual=true;drag=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId)};el.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.0035;pitch=T.MathUtils.clamp(pitch-(e.clientY-drag[1])*.0035,-1.45,1.45);drag=[e.clientX,e.clientY]};el.onpointerup=el.onpointercancel=()=>drag=null;
+ const joy=document.getElementById('joy');function joyMove(e){manual=true;const b=joy.getBoundingClientRect();jx=T.MathUtils.clamp((e.clientX-b.left-55)/40,-1,1);jy=T.MathUtils.clamp((e.clientY-b.top-55)/40,-1,1);document.getElementById('knob').style.transform='translate('+jx*32+'px,'+jy*32+'px)';}joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);joyMove(e)};joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))joyMove(e)};joy.onpointerup=joy.onpointercancel=()=>{jx=jy=0;document.getElementById('knob').style.transform='none';};
+ document.getElementById('mode').onclick=()=>{manual=true;walking=!walking;pos.copy(start);if(!walking)pos.y+=22;document.getElementById('mode').textContent=walking?'Drohne':'Zu Fuß';};
+ document.getElementById('reset').onclick=()=>{manual=true;walking=true;pos.copy(start);yaw=-Math.PI*.72;pitch=0;document.getElementById('mode').textContent='Drohne';};
+ addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+ window.walkTest=()=>{manual=true;pos.copy(start);const before=pos.clone();for(let i=0;i<20;i++)move(.08,-.06);const delta=pos.distanceTo(before);const after=pos.toArray();return {before:before.toArray(),after,delta,groundMeshes:ground.length,collisionMeshes:solid.length};};
+ const originalView=window.view;window.view=(eye,target)=>{manual=false;originalView(eye,target);};
+ window.startWalk=()=>{manual=true;pos.copy(start);};
+ renderer.setAnimationLoop(render);
+ document.getElementById('loading').hidden=true;
  window.ready=true;
 }catch(e){window.failure=String(e);console.error(e);}
 </script>
