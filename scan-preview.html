@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><script src="/Cesium.js"></script><link rel="stylesheet" href="/Widgets/widgets.css"><style>html,body,#city{margin:0;width:100%;height:100%;overflow:hidden}#credit{position:absolute;bottom:0;left:0;background:#111b;color:#fff;font:12px sans-serif;padding:6px;z-index:5}</style></head><body><div id="city"></div><div id="credit">Photomaillage CRAIG • Licence Ouverte • Issoire</div><script>
+(async()=>{
+ const C=Cesium;C.buildModuleUrl.setBaseUrl('/');
+ const viewer=new C.Viewer('city',{baseLayer:false,terrainProvider:new C.EllipsoidTerrainProvider(),geocoder:false,homeButton:false,sceneModePicker:false,baseLayerPicker:false,navigationHelpButton:false,animation:false,timeline:false,fullscreenButton:false,infoBox:false,selectionIndicator:false});
+ const scene=viewer.scene;scene.globe.show=false;scene.backgroundColor=C.Color.fromCssColorString('#c7d7e5');scene.skyAtmosphere.show=false;scene.fog.enabled=false;
+ const tiles=await C.Cesium3DTileset.fromUrl('/tiles/tileset.json',{maximumScreenSpaceError:4,dynamicScreenSpaceError:false,cacheBytes:180000000,maximumCacheOverflowBytes:90000000});
+ window.tiles=tiles;scene.primitives.add(tiles);
+ const lon=3.24805,lat=45.54353;
+ const view=(x,y,z,heading,pitch)=>viewer.camera.setView({destination:C.Cartesian3.fromDegrees(x,y,z),orientation:{heading:C.Math.toRadians(heading),pitch:C.Math.toRadians(pitch),roll:0}});
+ window.setView=async mode=>{
+ if(mode==='overview'){view(lon-.007,lat-.009,1250,35,-48);return;}
+ const x=lon-.00018,y=lat-.00008;
+ view(x,y,650,0,-89);
+ await new Promise(r=>setTimeout(r,1500));
+ const p=C.Cartographic.fromDegrees(x,y,0);
+ try{const a=await scene.sampleHeightMostDetailed([p]);window.groundHeight=a[0].height;}catch{}
+ if(!Number.isFinite(window.groundHeight))window.groundHeight=400;
+ view(x,y,window.groundHeight+1.75,mode==='street'?65:245,-2);
+ };
+ await window.setView('overview');window.cityReady=true;
+})().catch(e=>window.cityError=String(e));
+</script></body></html>
