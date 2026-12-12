@@ -60,7 +60,13 @@ def download_lamp():
         rel=pathlib.PurePosixPath(unquote(uri))
         if rel.is_absolute() or '..' in rel.parts or urlparse(uri).scheme:raise ValueError('unexpected model dependency path')
         target=base.joinpath(*rel.parts);target.parent.mkdir(parents=True,exist_ok=True)
-        target.write_bytes(get(urljoin(url,uri)))
+        included=fmt.get('include',{})
+        candidate=included.get(uri) or included.get(unquote(uri)) or included.get(rel.name)
+        if not candidate:
+            candidate=next((v for k,v in included.items() if k.endswith('/'+rel.name) or k==rel.name),None)
+        dep_url=candidate.get('url') if isinstance(candidate,dict) else candidate if isinstance(candidate,str) else None
+        try: target.write_bytes(get(dep_url or urljoin(url,uri)))
+        except Exception as e:raise RuntimeError('lamp dependency '+uri+': '+str(e))
     (base/'street_lamp_01_1k.gltf').write_bytes(data)
     print('MODEL_READY street_lamp_01',sum(p.stat().st_size for p in base.rglob('*') if p.is_file()))
 for fn in [download_palm,download_lamp]:
@@ -82,6 +88,9 @@ edit('src/roads.js',roads)
 def mesh(s):
     s="import { upgradeGround } from './real-materials.js';\nimport { makeArchitecture } from './architecture.js';\nimport { addUrbanProps } from './urban-props.js';\n"+s
     s=s.replace('const group = new THREE.Group();','const group = new THREE.Group();\n  const architecture = makeArchitecture();',1)
+    # Regional styles: do not cover Miami towers with European shutters or cloned restaurants.
+    s=s.replace('const { style, house, material, pick, shopPick, shop, heritage, wallColour, roofKind, roofColour } = chooseStyle(', 'let { style, house, material, pick, shopPick, shop, heritage, wallColour, roofKind, roofColour } = chooseStyle(',1)
+    s=s.replace('    const facade = kit.facade(style, pick, wallColour, material);',"    if(proj.lat0>18 && proj.lat0<32 && proj.lon0>-88 && proj.lon0<-75 && !heritage && !house && style!=='industrial') { if(!/glass|brick|stone/.test(String(b.tags?.['building:material']||''))) {style=eavesH>24 ? (pick<.58?'modern':'concrete') : (pick<.4?'modern':'concrete');material=null;} shop=/retail|commercial|mixed/.test(String(b.tags?.building||b.tags?.usage||'')); }\n    const facade = kit.facade(style, pick, wallColour, material);",1)
     marker2='const shopTile = shopOk && kit.shop(shopPick, GROUND_FLOOR);'
     if marker2 not in s:raise RuntimeError('Facade hook missing')
     s=s.replace(marker2,marker2+'\n    architecture.wall(outer, gMin + (shopOk ? GROUND_FLOOR : 0), top, floorH, facade.bay, style, shopOk);',1)
@@ -100,6 +109,8 @@ def app(s):
     s,n=re.subn(r'(state\.model\s*=\s*group;)',r'refineScene(group);\n  \1',s,count=1)
     if n!=1:raise RuntimeError('Model hook missing')
     s=s.replace('group.userData = {','group.userData = {\n    ...group.userData,',1)
+    s=s.replace('0x887563,1.35','0x807d72,.8').replace('0xffefd6, 2.65','0xfff0da, 2.35').replace('toneMappingExposure=1.05','toneMappingExposure=.92')
+    s=s.replace('camera, controls, scene, renderer };','camera, controls, scene, renderer, focusShadows };',1)
     s=s.replace('const need = VISIBLE[o.name];',"if (o.name === 'street-props') o.visible = $('genProps').checked;\n    const need = VISIBLE[o.name];",1)
     s=s.replace("'genSidewalks', 'genMarkings'", "'genSidewalks', 'genMarkings', 'genProps'")
     s=s.replace('if (o.material) { o.material.map?.dispose(); o.material.dispose(); }','if (o.material) { for(const m of (Array.isArray(o.material)?o.material:[o.material])) {m.map?.dispose(); m.normalMap?.dispose(); m.roughnessMap?.dispose(); m.dispose();} }')
@@ -132,6 +143,9 @@ header{background:#1d2122}header::after{display:none}.wordmark{font-family:Inter
 button.primary{color:#fff}.stepper{background:var(--bg-2)}
 @media(max-width:600px){.check{white-space:normal;min-height:36px}.step-body{gap:11px}input[type=search],select{min-height:40px}}
 """)
+hd=src/'hd.js'
+ht=hd.read_text().replace('if (!p.normal || !mat.map','if (mat.normalMap || !p.normal || !mat.map',1)
+hd.write_text(ht)
 vendor=web/'vendor.mjs'
 v=vendor.read_text()
 v=v.replace("export const VENDOR = {","export const VENDOR = {\n  'vendor/three/addons/loaders/GLTFLoader.js': join(nm, 'three/examples/jsm/loaders/GLTFLoader.js'),",1)
