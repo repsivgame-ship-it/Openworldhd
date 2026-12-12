@@ -29,12 +29,12 @@ def material(pair):
                 (assets/f'{name}-{kind}.jpg').write_bytes(data)
                 print('Texture ready',name,kind,len(data));break
             except Exception as e: print('Texture download failed',name,kind,str(e))
-pairs=[('asphalt','asphalt_02'),('pavement','concrete_pavement_02'),('facade','concrete_tile_facade')]
+pairs=[('asphalt','asphalt_02'),('pavement','concrete_pavement_02'),('facade','concrete_tile_facade'),('grass','leafy_grass')]
 with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(material,pairs))
 # Do not publish a cosmetic update pretending the photographic materials are present.
-for name in ['asphalt','pavement']:
+for name in ['asphalt','pavement','grass']:
     if not (assets/f'{name}-diff.jpg').exists():raise RuntimeError('Required photo texture missing: '+name)
-(assets/'CREDITS.txt').write_text('Poly Haven CC0 materials: asphalt_02, concrete_pavement_02, concrete_tile_facade. https://polyhaven.com/our-api — Powered by Poly Haven.\n')
+(assets/'CREDITS.txt').write_text('Poly Haven CC0 materials: asphalt_02, concrete_pavement_02, concrete_tile_facade, leafy_grass. https://polyhaven.com/our-api — Powered by Poly Haven.\n')
 def edit(file,fn):
     path=web/file;s=path.read_text();t=fn(s)
     if t==s: raise RuntimeError('No changes in '+file)
@@ -45,17 +45,25 @@ def roads(s):
     if n!=1: raise RuntimeError('Road kit not found')
     return s+"\nexport function createRoadKit(...args){ return upgradeRoadKit(createOriginalRoadKit(...args)); }\n"
 edit('src/roads.js',roads)
+def mesh(s):
+    s="import { upgradeGround } from './real-materials.js';\n"+s
+    marker='terrain.sink(onRoad, 0.3);'
+    if marker not in s:raise RuntimeError('Ground hook missing')
+    return s.replace(marker,marker+"\n  if (!ortho) {\n    const greenAt = polygonIndex((nature?.vegetation || []).map(toLocalPoly).filter(p => p.outer.length >= 3));\n    upgradeGround(terrain.mesh, size, (x,n) => !onRoad(x,n) && greenAt(x,n));\n  }",1)
+edit('src/mesh.js',mesh)
 def app(s):
     s="import { loadRealMaterials, refineScene } from './real-materials.js';\n"+s
     s,n=re.subn(r'async function build\(\)\s*\{',lambda m:m.group(0)+'\n  await loadRealMaterials();',s,count=1)
     if n!=1:raise RuntimeError('Build hook missing')
     s,n=re.subn(r'(state\.model\s*=\s*group;)',r'refineScene(group);\n  \1',s,count=1)
     if n!=1:raise RuntimeError('Model hook missing')
+    s=s.replace('if (o.material) { o.material.map?.dispose(); o.material.dispose(); }','if (o.material) { for(const m of (Array.isArray(o.material)?o.material:[o.material])) {m.map?.dispose(); m.normalMap?.dispose(); m.roughnessMap?.dispose(); m.dispose();} }')
     return s
 edit('src/app.js',app)
 def html(s):
-    for id in ['genRoofs','genTrees','genMarkings']:
+    for id in ['genTrees']:
         s=re.sub(r'(<input\b[^>]*\bid="'+id+r'"[^>]*?)\schecked(?:="checked")?(?=[\s/>])',r'\1',s,count=1)
+    s=re.sub(r'(<select\\b[^>]*id="imagery"[^>]*>)(.*?)(</select>)',lambda m:m.group(1)+re.sub(r'\\sselected(?:="selected")?(?=[\\s>])','',m.group(2)).replace('value="none"','value="none" selected').replace('No imagery','Game ground (real materials, no aerial photo)')+m.group(3),s,count=1,flags=re.S)
     # Use the highest profile by default when the existing HD quality selector has an Ultra option.
     def select(m):
         v=m.group(0)
