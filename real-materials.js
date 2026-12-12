@@ -18,7 +18,7 @@ export function loadRealMaterials(){
 }
 function tile(source, nx, ny, line=false, curb=false, normal=false){
   if(!source?.image)return null;
-  const c=document.createElement('canvas');c.width=c.height=2048;
+  const c=document.createElement('canvas');c.width=c.height=normal?1024:2048;
   const ctx=c.getContext('2d');
   for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)ctx.drawImage(source.image,x*c.width/nx,y*c.height/ny,c.width/nx,c.height/ny);
   if(line&&!normal){
@@ -43,7 +43,7 @@ export function upgradeRoadKit(kit){
     const map=tile(a.diff,nx,ny,line,curb);
     if(!map)return;
     m.map?.dispose();m.map=map;m.color.set(0xffffff);m.roughness=.94;m.metalness=0;
-    if(a.nor){m.normalMap?.dispose();m.normalMap=tile(a.nor,nx,ny,false,false,true);m.normalScale.set(.7,.7);}
+    if(a.nor){m.normalMap?.dispose();m.normalMap=tile(a.nor,nx,ny,false,false,true);m.normalScale.set(.5,.5);}
     if(a.rough){m.roughnessMap=tile(a.rough,nx,ny,false,false,true);m.roughness=1;}
     m.needsUpdate=true;
   };
@@ -65,6 +65,8 @@ export function refineScene(group){
         m.roughness=Math.max(.44,Math.min(.92,m.roughness));
         m.metalness=Math.min(.12,m.metalness);
         if(m.map)m.map.anisotropy=8;
+        if(!m.map && assets.facade?.diff){m.map=assets.facade.diff.clone();m.map.needsUpdate=true;m.needsUpdate=true;}
+        if(!m.normalMap && assets.facade?.nor && !m.map){m.normalMap=assets.facade.nor.clone();m.normalMap.needsUpdate=true;m.normalScale.set(.12,.12);}
       }
     }
   });
