@@ -34,7 +34,7 @@ function rectangle(ring){
   const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),w=x1-x0,d=y1-y0;
   if(!best||w*d<best.w*best.d)best={u,v,w,d,x:(x0+x1)/2,y:(y0+y1)/2};
  }
- if(!best||area/(best.w*best.d)<.83)return null;return best;
+ if(!best||area/(best.w*best.d)<.78)return null;return best;
 }
 function nearestRoad(x,n,roads){
  let best=null;
@@ -46,19 +46,23 @@ export function makeAssetBuildings(group,roads,radius){
  const used={},detail=new THREE.Group();detail.name='imported-buildings';let count=0,triangles=0;
  function add({ring,holes,height,ground,style,heritage,house,minH}){
   // Do not replace surveyed landmarks, non-rectangular footprints, or elevated building parts.
-  if(heritage||house||minH||holes.length||height<7||height>90||count>=45||triangles>650000||!templates.length)return false;
-  const q=rectangle(ring);if(!q||Math.min(q.w,q.d)<7||Math.max(q.w,q.d)>65)return false;
+  if(heritage||minH||holes.length||height<2.8||height>90||count>=130||triangles>2400000||!templates.length)return false;
+  const q=rectangle(ring);if(!q||Math.min(q.w,q.d)<4.5||Math.max(q.w,q.d)>65)return false;
   const center=[q.u[0]*q.x+q.v[0]*q.y,q.u[1]*q.x+q.v[1]*q.y],road=nearestRoad(...center,roads);
   const candidates=[];
   for(const t of templates){
+   const home=t.id.startsWith('house-');
+   if(house && !home)continue;
+   if(!house && home && height>8)continue;
+   if(!home && height<5)continue;
    if(height>32&&!['office','tower'].includes(t.id))continue;
    if(height<18&&t.id==='tower')continue;
    if(style==='industrial')continue;
    for(let rot=0;rot<4;rot++){
     const swapped=rot%2===1,tw=swapped?t.s.z:t.s.x,td=swapped?t.s.x:t.s.z;
     // Maintain proportions; only modest deviations from the source model are allowed.
-    const sx=(q.w*.92)/tw,sz=(q.d*.92)/td,sy=height/t.s.y;
-    if(Math.max(sx,sz,sy)/Math.min(sx,sz,sy)>2.0)continue;
+    const sx=(q.w*.86)/tw,sz=(q.d*.86)/td,sy=(home?height+Math.min(1.5,height*.28):height)/t.s.y;
+    if(Math.max(sx,sz,sy)/Math.min(sx,sz,sy)>2.65)continue;
     const score=Math.abs(Math.log(sx/sz))+Math.abs(Math.log(sy/Math.sqrt(sx*sz)))+.14*(used[t.id]||0);
     const heading=Math.atan2(q.u[1],q.u[0])+rot*Math.PI/2;
     // Front is conventionally +Z; favor the road-facing side rather than a blank back.
@@ -71,7 +75,7 @@ export function makeAssetBuildings(group,roads,radius){
   const c=candidates[0];if(!c)return false;
   // Check all inset rectangle corners against actual footprint.
   for(const i of [-1,1])for(const j of [-1,1]){
-   const p=[center[0]+i*q.u[0]*q.w*.46+j*q.v[0]*q.d*.46,center[1]+i*q.u[1]*q.w*.46+j*q.v[1]*q.d*.46];if(!inside(p,ring))return false;
+   const p=[center[0]+i*q.u[0]*q.w*.43+j*q.v[0]*q.d*.43,center[1]+i*q.u[1]*q.w*.43+j*q.v[1]*q.d*.43];if(!inside(p,ring))return false;
   }
   const obj=new THREE.Group(),inner=c.t.model.clone(true);
   inner.position.set(-c.t.c.x,-c.t.bottom,-c.t.c.z);obj.add(inner);
