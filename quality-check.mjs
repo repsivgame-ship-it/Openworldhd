@@ -7,7 +7,7 @@ const errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console'
 try{
  await page.goto(process.env.TEST_URL||'http://127.0.0.1:8080/Openworldhd/',{waitUntil:'domcontentloaded',timeout:60000});
  await page.waitForFunction(()=>window.opengeoworld&&window.__ogwPreview,null,{timeout:60000});
- await page.evaluate(()=>{const a=window.opengeoworld; a.state.picked={lat:25.7669,lon:-80.1933,label:'Miami / Brickell'};document.getElementById('radius').value='200';a.goStep(2);});
+ await page.evaluate(()=>{const a=window.opengeoworld; a.state.picked={lat:25.7655,lon:-80.2195,label:'Miami / Little Havana'};document.getElementById('radius').value='600';a.goStep(2);});
  await page.evaluate(()=>document.getElementById('build').click());
  await page.waitForFunction(()=>!!window.opengeoworld.state.model&&!window.opengeoworld.state.busy,null,{timeout:180000});
  await page.evaluate(()=>{const p=window.__ogwPreview;p.renderer.setAnimationLoop(null);p.renderer.setPixelRatio(1);p.renderer.setSize(1000,650);p.camera.aspect=1000/650;p.camera.updateProjectionMatrix();});
@@ -15,13 +15,13 @@ try{
 
  const report=await page.evaluate(()=>{
   const a=window.opengeoworld, p=window.__ogwPreview, m=a.state.model;
-  const stats={...a.state.stats,meshes:0,triangles:0,materials:0,textures:0,groundMaterials:[],streetProps:m.userData.streetProps||{},architectureBoxes:m.userData.architectureBoxes||0,assetBuildings:m.userData.assetBuildings||{},facadeModules:m.userData.facadeModules||{},origin:m.userData.origin,radius:m.userData.radius_m};
+  const stats={...a.state.stats,sky:!!p.scene.environment,meshes:0,triangles:0,materials:0,textures:0,groundMaterials:[],streetProps:m.userData.streetProps||{},architectureBoxes:m.userData.architectureBoxes||0,assetBuildings:m.userData.assetBuildings||{},facadeModules:m.userData.facadeModules||{},origin:m.userData.origin,radius:m.userData.radius_m};
   const mats=new Set(),tex=new Set();
   m.traverse(o=>{if(!o.isMesh||!o.visible)return;stats.meshes++;stats.triangles+=(o.geometry.index?.count||o.geometry.attributes.position.count)/3;for(const mat of [].concat(o.material)){mats.add(mat);for(const k of ['map','normalMap','roughnessMap'])if(mat[k])tex.add(mat[k]);if(o.name==='terrain')stats.groundMaterials.push(mat.name);}});
   stats.materials=mats.size;stats.textures=tex.size;
   return stats;
  });
- if(report.count<1||report.triangles<100||!report.facadeModules?.panels)throw Error('No usable city model generated');
+ if(report.radius!==600||report.count<80||report.triangles<100||!report.sky)throw Error('No usable city model generated');
  await fs.writeFile(out+'/metrics.json',JSON.stringify(report,null,2));
  console.log('QUALITY_METRICS '+JSON.stringify(report));
  await capture('01-aerial');
@@ -63,12 +63,12 @@ try{
  }
  const dl=page.waitForEvent('download',{timeout:120000});
  await page.evaluate(()=>{const b=document.getElementById('download');b.disabled=false;b.click();});
- const d=await dl;await d.saveAs(out+'/brickell-200m.glb');
- const glb=await fs.readFile(out+'/brickell-200m.glb');if(glb.toString('ascii',0,4)!=='glTF')throw Error('Invalid GLB');
+ const d=await dl;await d.saveAs(out+'/miami-600m.glb');
+ const glb=await fs.readFile(out+'/miami-600m.glb');if(glb.toString('ascii',0,4)!=='glTF')throw Error('Invalid GLB');
  report.glbBytes=glb.length;
  // Validate the actual exported binary scene (not the in-memory source model).
  if(process.env.TEST_URL===undefined){
-  await fs.copyFile(out+'/brickell-200m.glb','www/Openworldhd/quality-model.glb');
+  await fs.copyFile(out+'/miami-600m.glb','www/Openworldhd/quality-model.glb');
   report.reimport=await page.evaluate(async()=>{
     const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
     const result=await new GLTFLoader().loadAsync('./quality-model.glb');
