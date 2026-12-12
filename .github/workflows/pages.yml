@@ -2,7 +2,7 @@ name: Build and publish OpenWorld HD
 on:
   push:
     branches: [main]
-    paths: ['hd.patch.b64', '.github/workflows/pages.yml']
+    paths: ['hd.patch.b64', 'prepare-realism.py', 'real-materials.js', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,6 +26,12 @@ jobs:
           base64 -d hd.patch.b64 | gzip -d > hd.patch
           cd upstream
           git apply --unidiff-zero ../hd.patch
+          cd ..
+          python3 prepare-realism.py
+          cd upstream
+          node --check apps/web/src/real-materials.js
+          node --check apps/web/src/roads.js
+          node --check apps/web/src/app.js
           npx -y pnpm@10.10.0 install --frozen-lockfile
           OGW_BASE_PATH="/${GITHUB_REPOSITORY#*/}" node scripts/build.mjs
           cp LICENSE dist/LICENSE
