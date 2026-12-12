@@ -1,6 +1,9 @@
 name: Real city quality benchmark
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['quality-check.mjs', '.github/workflows/quality.yml']
   workflow_run:
     workflows: ['Build and publish OpenWorld HD']
     types: [completed]
@@ -10,7 +13,7 @@ permissions:
   actions: read
 jobs:
   render:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
