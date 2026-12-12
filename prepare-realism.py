@@ -8,6 +8,7 @@ shutil.copyfile('real-materials.js',src/'real-materials.js')
 shutil.copyfile('architecture.js',src/'architecture.js')
 shutil.copyfile('urban-props.js',src/'urban-props.js')
 shutil.copyfile('asset-buildings.js',src/'asset-buildings.js')
+shutil.copyfile('facade-modules.js',src/'facade-modules.js')
 ua={'User-Agent':'OpenWorldHD/2.0 (build-time texture importer; github.com/repsivgame-ship-it/Openworldhd)'}
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url,headers=ua),timeout=30) as f:return f.read()
@@ -87,8 +88,8 @@ def roads(s):
     return s+"\nexport function createRoadKit(...args){ return upgradeRoadKit(createOriginalRoadKit(...args)); }\n"
 edit('src/roads.js',roads)
 def mesh(s):
-    s="import { upgradeGround } from './real-materials.js';\nimport { makeArchitecture } from './architecture.js';\nimport { addUrbanProps } from './urban-props.js';\nimport { makeAssetBuildings } from './asset-buildings.js';\n"+s
-    s=s.replace('const group = new THREE.Group();','const group = new THREE.Group();\n  const architecture = makeArchitecture();',1)
+    s="import { upgradeGround } from './real-materials.js';\nimport { makeArchitecture } from './architecture.js';\nimport { addUrbanProps } from './urban-props.js';\nimport { makeAssetBuildings } from './asset-buildings.js';\nimport { makeFacadeModules } from './facade-modules.js';\n"+s
+    s=s.replace('const group = new THREE.Group();','const group = new THREE.Group();\n  const architecture = makeArchitecture();\n  const facadeModules = makeFacadeModules(group);',1)
     # Regional styles: do not cover Miami towers with European shutters or cloned restaurants.
     s=s.replace('const { style, house, material, pick, shopPick, shop, heritage, wallColour, roofKind, roofColour } = chooseStyle(', 'let { style, house, material, pick, shopPick, shop, heritage, wallColour, roofKind, roofColour } = chooseStyle(',1)
     s=s.replace('    const facade = kit.facade(style, pick, wallColour, material);',"    if(proj.lat0>18 && proj.lat0<32 && proj.lon0>-88 && proj.lon0<-75 && !heritage && !house && style!=='industrial') { if(!/glass|brick|stone/.test(String(b.tags?.['building:material']||''))) {style=eavesH>24 ? (pick<.58?'modern':'concrete') : (pick<.4?'modern':'concrete');material=null;} shop=/retail|commercial|mixed/.test(String(b.tags?.building||b.tags?.usage||'')); }\n    const facade = kit.facade(style, pick, wallColour, material);",1)
@@ -98,8 +99,9 @@ def mesh(s):
     s=s.replace(marker_asset,"    if(assetBuildings.add({ring:outer, holes, height:eavesH, ground:gMin, style, heritage, house, minH})) { footprints.push(outer); kept++; continue; }\n"+marker_asset,1)
     marker2='const shopTile = shopOk && kit.shop(shopPick, GROUND_FLOOR);'
     if marker2 not in s:raise RuntimeError('Facade hook missing')
-    s=s.replace(marker2,marker2+'\n    architecture.wall(outer, gMin + (shopOk ? GROUND_FLOOR : 0), top, floorH, facade.bay, style, shopOk);',1)
-    s=s.replace('// ---- trees\n','architecture.addTo(group);\n  assetBuildings.finish();\n  // ---- trees\n',1)
+    s=s.replace(marker2,marker2+'\n    const moduleHeight = !minH && !heritage && !house && !holes.length && eavesH > 5 && eavesH < 65 && (style!=='modern' || eavesH<25) ? facadeModules.add(outer,gMin,top,floorH,pick,style) : 0;\n    if (!moduleHeight) architecture.wall(outer, gMin + (shopOk ? GROUND_FLOOR : 0), top, floorH, facade.bay, style, shopOk);',1)
+    s=s.replace('      if (shopOk) {\n        const split = gMin + GROUND_FLOOR;', '      if (moduleHeight && ri===0) {\n        addWalls(ring,base,gMin,gMin,floorH,facade.bay,part(facade.material));\n        if (top > gMin+moduleHeight+.01) addWalls(ring,gMin+moduleHeight,top,gMin+moduleHeight,floorH,facade.bay,part(facade.material),r);\n      } else if (shopOk) {\n        const split = gMin + GROUND_FLOOR;',1)
+    s=s.replace('// ---- trees\n','architecture.addTo(group);\n  assetBuildings.finish();\n  facadeModules.finish();\n  // ---- trees\n',1)
     marker='terrain.sink(onRoad, 0.3);'
     if marker not in s:raise RuntimeError('Ground hook missing')
     s=s.replace(marker,marker+"\n  if (!ortho) {\n    const greenAt = polygonIndex((nature?.vegetation || []).map(toLocalPoly).filter(p => p.outer.length >= 3));\n    upgradeGround(terrain.mesh, size, (x,n) => !onRoad(x,n) && greenAt(x,n));\n  }",1)
@@ -108,8 +110,8 @@ def mesh(s):
     return s.replace(marker3,"  const noProps = polygonIndex(footprints.map(outer => ({outer, holes: []})));\n  const carriageway = carriagewayIndex(localRoads);\n  addUrbanProps(group, {roads: localRoads, radius, terrainAt, blocked:(x,n)=>noProps(x,n)||!!waterAt(x,n)||carriageway(x,n), lat:proj.lat0, lon:proj.lon0});\n"+marker3,1)
 edit('src/mesh.js',mesh)
 def app(s):
-    s="import { loadRealMaterials, refineScene } from './real-materials.js';\nimport { loadUrbanProps } from './urban-props.js';\nimport { loadBuildingAssets } from './asset-buildings.js';\n"+s
-    s,n=re.subn(r'async function build\(\)\s*\{',lambda m:m.group(0)+'\n  await Promise.all([loadRealMaterials(), loadUrbanProps(), loadBuildingAssets()]);',s,count=1)
+    s="import { loadRealMaterials, refineScene } from './real-materials.js';\nimport { loadUrbanProps } from './urban-props.js';\nimport { loadBuildingAssets } from './asset-buildings.js';\nimport { loadFacadeModules } from './facade-modules.js';\n"+s
+    s,n=re.subn(r'async function build\(\)\s*\{',lambda m:m.group(0)+'\n  await Promise.all([loadRealMaterials(), loadUrbanProps(), loadBuildingAssets(), loadFacadeModules()]);',s,count=1)
     if n!=1:raise RuntimeError('Build hook missing')
     s,n=re.subn(r'(state\.model\s*=\s*group;)',r'refineScene(group);\n  \1',s,count=1)
     if n!=1:raise RuntimeError('Model hook missing')
