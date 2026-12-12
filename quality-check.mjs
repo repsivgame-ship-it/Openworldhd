@@ -7,8 +7,8 @@ const errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console'
 try{
  await page.goto(process.env.TEST_URL||'http://127.0.0.1:8080/Openworldhd/',{waitUntil:'domcontentloaded',timeout:60000});
  await page.waitForFunction(()=>window.opengeoworld&&window.__ogwPreview,null,{timeout:60000});
- await page.evaluate(()=>{const a=window.opengeoworld; a.pick(25.7669,-80.1933,'Miami / Brickell');const r=document.getElementById('radius');r.value='200';r.dispatchEvent(new Event('input',{bubbles:true}));});
- await page.locator('#next1').click();
+ await page.evaluate(()=>{const a=window.opengeoworld; a.state.picked={lat:25.7669,lon:-80.1933,label:'Miami / Brickell'};document.getElementById('radius').value='200';a.goStep(2);});
+ await page.evaluate(()=>document.getElementById('build').click());
  await page.waitForFunction(()=>!!window.opengeoworld.state.model&&!window.opengeoworld.state.busy,null,{timeout:180000});
  await page.evaluate(()=>{const p=window.__ogwPreview;p.renderer.setAnimationLoop(null);p.renderer.setPixelRatio(1);p.renderer.setSize(1000,650);p.camera.aspect=1000/650;p.camera.updateProjectionMatrix();});
  async function capture(name){const raw=await page.evaluate(()=>{const p=window.__ogwPreview;p.renderer.render(p.scene,p.camera);return p.renderer.domElement.toDataURL('image/jpeg',.82).split(',')[1]});const b=Buffer.from(raw,'base64');if(b.length<3000)throw Error('Empty render');await fs.writeFile(out+'/'+name+'.jpg',b);const small=await page.evaluate(()=>{const p=window.__ogwPreview;p.renderer.render(p.scene,p.camera);const c=document.createElement('canvas');c.width=640;c.height=416;c.getContext('2d').drawImage(p.renderer.domElement,0,0,640,416);return c.toDataURL('image/jpeg',.65).split(',')[1]});for(let i=0;i<small.length;i+=2000)console.log('QUALITY_IMAGE '+name+' '+small.slice(i,i+2000));}
