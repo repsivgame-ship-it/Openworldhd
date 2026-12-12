@@ -5,6 +5,7 @@ src=web/'src'
 assets=web/'assets/realism'
 assets.mkdir(parents=True,exist_ok=True)
 shutil.copyfile('real-materials.js',src/'real-materials.js')
+shutil.copyfile('architecture.js',src/'architecture.js')
 ua={'User-Agent':'OpenWorldHD/2.0 (build-time texture importer; github.com/repsivgame-ship-it/Openworldhd)'}
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url,headers=ua),timeout=30) as f:return f.read()
@@ -46,7 +47,12 @@ def roads(s):
     return s+"\nexport function createRoadKit(...args){ return upgradeRoadKit(createOriginalRoadKit(...args)); }\n"
 edit('src/roads.js',roads)
 def mesh(s):
-    s="import { upgradeGround } from './real-materials.js';\n"+s
+    s="import { upgradeGround } from './real-materials.js';\nimport { makeArchitecture } from './architecture.js';\n"+s
+    s=s.replace('const group = new THREE.Group();','const group = new THREE.Group();\n  const architecture = makeArchitecture();',1)
+    marker2='const shopTile = shopOk && kit.shop(shopPick, GROUND_FLOOR);'
+    if marker2 not in s:raise RuntimeError('Facade hook missing')
+    s=s.replace(marker2,marker2+'\n    architecture.wall(outer, gMin + (shopOk ? GROUND_FLOOR : 0), top, floorH, facade.bay, style, shopOk);',1)
+    s=s.replace('// ---- trees\n','architecture.addTo(group);\n  // ---- trees\n',1)
     marker='terrain.sink(onRoad, 0.3);'
     if marker not in s:raise RuntimeError('Ground hook missing')
     return s.replace(marker,marker+"\n  if (!ortho) {\n    const greenAt = polygonIndex((nature?.vegetation || []).map(toLocalPoly).filter(p => p.outer.length >= 3));\n    upgradeGround(terrain.mesh, size, (x,n) => !onRoad(x,n) && greenAt(x,n));\n  }",1)
