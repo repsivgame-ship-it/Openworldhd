@@ -63,7 +63,7 @@ edit('src/app.js',app)
 def html(s):
     for id in ['genTrees']:
         s=re.sub(r'(<input\b[^>]*\bid="'+id+r'"[^>]*?)\schecked(?:="checked")?(?=[\s/>])',r'\1',s,count=1)
-    s=re.sub(r'(<select\\b[^>]*id="imagery"[^>]*>)(.*?)(</select>)',lambda m:m.group(1)+re.sub(r'\\sselected(?:="selected")?(?=[\\s>])','',m.group(2)).replace('value="none"','value="none" selected').replace('No imagery','Game ground (real materials, no aerial photo)')+m.group(3),s,count=1,flags=re.S)
+    s=re.sub(r'(<select\b[^>]*id="imagery"[^>]*>)(.*?)(</select>)',lambda m:m.group(1)+re.sub(r'\sselected(?:="selected")?(?=[\s>])','',m.group(2)).replace('value="none"','value="none" selected').replace('No imagery','Game ground (real materials, no aerial photo)')+m.group(3),s,count=1,flags=re.S)
     # Use the highest profile by default when the existing HD quality selector has an Ultra option.
     def select(m):
         v=m.group(0)
