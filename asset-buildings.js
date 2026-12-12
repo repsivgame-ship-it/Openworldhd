@@ -5,7 +5,7 @@ let pending;
 export function loadBuildingAssets(){
  return pending??=(async()=>{
   const list=await fetch(new URL('manifest.json',root)).then(r=>{if(!r.ok)throw Error('Asset manifest unavailable');return r.json()});
-  await Promise.all(list.map(async m=>{
+  await Promise.all(list.filter(m=>!m.id.startsWith('car-')).map(async m=>{
    try{
     const g=await loader.loadAsync(new URL(m.file,root).href),model=g.scene;
     model.updateMatrixWorld(true);
