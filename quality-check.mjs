@@ -7,9 +7,9 @@ const errors=[];page.on('pageerror',e=>errors.push(String(e)));page.on('console'
 try{
  await page.goto(process.env.TEST_URL||'http://127.0.0.1:8080/Openworldhd/',{waitUntil:'domcontentloaded',timeout:60000});
  await page.waitForFunction(()=>window.opengeoworld&&window.__ogwPreview,null,{timeout:60000});
- await page.evaluate(()=>{const a=window.opengeoworld; a.state.picked={lat:25.7655,lon:-80.2195,label:'Miami / Little Havana'};document.getElementById('radius').value='600';a.goStep(2);});
+ await page.evaluate(()=>{const a=window.opengeoworld; a.state.picked={lat:25.7655,lon:-80.2195,label:'Miami / Little Havana'};document.getElementById('radius').value='1000';a.goStep(2);});
  await page.evaluate(()=>document.getElementById('build').click());
- await page.waitForFunction(()=>!!window.opengeoworld.state.model&&!window.opengeoworld.state.busy,null,{timeout:180000});
+ await page.waitForFunction(()=>!!window.opengeoworld.state.model&&!window.opengeoworld.state.busy,null,{timeout:300000});
  await page.evaluate(()=>{const p=window.__ogwPreview;p.renderer.setAnimationLoop(null);p.renderer.setPixelRatio(1);p.renderer.setSize(1000,650);p.camera.aspect=1000/650;p.camera.updateProjectionMatrix();});
  async function capture(name){const raw=await page.evaluate(()=>{const p=window.__ogwPreview;p.focusShadows?.();p.renderer.render(p.scene,p.camera);return p.renderer.domElement.toDataURL('image/jpeg',.82).split(',')[1]});const b=Buffer.from(raw,'base64');if(b.length<3000)throw Error('Empty render');await fs.writeFile(out+'/'+name+'.jpg',b);const small=await page.evaluate(()=>{const p=window.__ogwPreview;p.focusShadows?.();p.renderer.render(p.scene,p.camera);const c=document.createElement('canvas');c.width=640;c.height=416;c.getContext('2d').drawImage(p.renderer.domElement,0,0,640,416);return c.toDataURL('image/jpeg',.65).split(',')[1]});for(let i=0;i<small.length;i+=2000)console.log('QUALITY_IMAGE '+name+' '+small.slice(i,i+2000));}
 
@@ -21,7 +21,7 @@ try{
   stats.materials=mats.size;stats.textures=tex.size;
   return stats;
  });
- if(report.radius!==600||report.count<80||report.triangles<100||!report.sky)throw Error('No usable city model generated');
+ if(report.radius!==1000||report.count<1500||report.triangles<100||!report.sky)throw Error('No usable city model generated');
  await fs.writeFile(out+'/metrics.json',JSON.stringify(report,null,2));
  console.log('QUALITY_METRICS '+JSON.stringify(report));
  await capture('01-aerial');
@@ -32,7 +32,7 @@ try{
  const viewpoints=await page.evaluate(async()=>{
   const THREE=await import('three');const a=window.opengeoworld,p=window.__ogwPreview,m=a.state.model;
   const spawn=m.userData.spawn||{x:0,y:1,z:0};
-  const walls=[];m.traverse(o=>{if(o.isMesh&&o.visible&&o.name==='walls')walls.push(o)});
+  const walls=[];m.traverse(o=>{if(o.isMesh&&o.visible&&(o.name==='walls'||o.name==='modular-facades'||o.parent?.parent?.name?.startsWith('building-')))walls.push(o)});
   const ray=new THREE.Raycaster();ray.far=150;
   const eye=new THREE.Vector3(spawn.x,spawn.y+.7,spawn.z);
   let best=0,bestAngle=0;
@@ -61,14 +61,14 @@ try{
    await page.evaluate(v=>{const p=window.__ogwPreview;p.camera.fov=65;p.camera.updateProjectionMatrix();p.camera.position.fromArray(v.eye);p.controls.target.fromArray(v.target);p.controls.update();},v);
    await capture(name==='road'?'04-down-the-street':'05-imported-street-models');
  }
- const dl=page.waitForEvent('download',{timeout:120000});
+ const dl=page.waitForEvent('download',{timeout:240000});
  await page.evaluate(()=>{const b=document.getElementById('download');b.disabled=false;b.click();});
- const d=await dl;await d.saveAs(out+'/miami-600m.glb');
- const glb=await fs.readFile(out+'/miami-600m.glb');if(glb.toString('ascii',0,4)!=='glTF')throw Error('Invalid GLB');
+ const d=await dl;await d.saveAs(out+'/miami-1000m.glb');
+ const glb=await fs.readFile(out+'/miami-1000m.glb');if(glb.toString('ascii',0,4)!=='glTF')throw Error('Invalid GLB');
  report.glbBytes=glb.length;
  // Validate the actual exported binary scene (not the in-memory source model).
  if(process.env.TEST_URL===undefined){
-  await fs.copyFile(out+'/miami-600m.glb','www/Openworldhd/quality-model.glb');
+  await fs.copyFile(out+'/miami-1000m.glb','www/Openworldhd/quality-model.glb');
   report.reimport=await page.evaluate(async()=>{
     const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
     const result=await new GLTFLoader().loadAsync('./quality-model.glb');
