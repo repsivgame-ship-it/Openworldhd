@@ -99,7 +99,7 @@ def mesh(s):
     s=s.replace(marker_asset,"    if(assetBuildings.add({ring:outer, holes, height:eavesH, ground:gMin, style, heritage, house, minH})) { footprints.push(outer); kept++; continue; }\n"+marker_asset,1)
     marker2='const shopTile = shopOk && kit.shop(shopPick, GROUND_FLOOR);'
     if marker2 not in s:raise RuntimeError('Facade hook missing')
-    s=s.replace(marker2,marker2+'\n    const moduleHeight = !minH && !heritage && !house && !holes.length && eavesH > 5 && eavesH < 65 && (style!=='modern' || eavesH<25) ? facadeModules.add(outer,gMin,top,floorH,pick,style) : 0;\n    if (!moduleHeight) architecture.wall(outer, gMin + (shopOk ? GROUND_FLOOR : 0), top, floorH, facade.bay, style, shopOk);',1)
+    s=s.replace(marker2,marker2+'\n    const moduleHeight = !minH && !heritage && !house && !holes.length && eavesH > 5 && eavesH < 65 && (style!==\'modern\' || eavesH<25) ? facadeModules.add(outer,gMin,top,floorH,pick,style) : 0;\n    if (!moduleHeight) architecture.wall(outer, gMin + (shopOk ? GROUND_FLOOR : 0), top, floorH, facade.bay, style, shopOk);',1)
     s=s.replace('      if (shopOk) {\n        const split = gMin + GROUND_FLOOR;', '      if (moduleHeight && ri===0) {\n        addWalls(ring,base,gMin,gMin,floorH,facade.bay,part(facade.material));\n        if (top > gMin+moduleHeight+.01) addWalls(ring,gMin+moduleHeight,top,gMin+moduleHeight,floorH,facade.bay,part(facade.material),r);\n      } else if (shopOk) {\n        const split = gMin + GROUND_FLOOR;',1)
     s=s.replace('// ---- trees\n','architecture.addTo(group);\n  assetBuildings.finish();\n  facadeModules.finish();\n  // ---- trees\n',1)
     marker='terrain.sink(onRoad, 0.3);'
