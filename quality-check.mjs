@@ -29,6 +29,38 @@ try{
  await page.waitForTimeout(750);await capture('02-street');
  await page.evaluate(()=>{const p=window.__ogwPreview,c=p.camera.position;p.controls.target.set(c.x-25,c.y,c.z+12);p.controls.update();});
  await page.waitForTimeout(750);await capture('03-street-reverse');
+ const viewpoints=await page.evaluate(async()=>{
+  const THREE=await import('three');const a=window.opengeoworld,p=window.__ogwPreview,m=a.state.model;
+  const spawn=m.userData.spawn||{x:0,y:1,z:0};
+  const walls=[];m.traverse(o=>{if(o.isMesh&&o.visible&&o.name==='walls')walls.push(o)});
+  const ray=new THREE.Raycaster();ray.far=150;
+  const eye=new THREE.Vector3(spawn.x,spawn.y+.7,spawn.z);
+  let best=0,bestAngle=0;
+  for(let i=0;i<32;i++){const angle=i*Math.PI/16,dir=new THREE.Vector3(Math.cos(angle),0,Math.sin(angle));ray.set(eye,dir);const hit=ray.intersectObjects(walls,false)[0];const distance=hit?.distance??150;if(distance>best){best=distance;bestAngle=angle;}}
+  const roadTarget=eye.clone().add(new THREE.Vector3(Math.cos(bestAngle)*40,0,Math.sin(bestAngle)*40));
+  const result={road:{eye:eye.toArray(),target:roadTarget.toArray(),distance:best}};
+  const props=m.getObjectByName('street-props');
+  if(props?.children.length){
+    const candidates=props.children.filter(o=>o.name==='urban-palm');const obj=(candidates.length?candidates:props.children).sort((a,b)=>a.position.distanceTo(eye)-b.position.distanceTo(eye))[0];
+    const center=obj.position.clone(),target=center.clone().add(new THREE.Vector3(0,3.8,0));let chosen=null,score=-1;
+    const terrain=m.getObjectByName('terrain');
+    for(let i=0;i<32;i++){
+      const angle=i*Math.PI/16;const c=center.clone().add(new THREE.Vector3(12*Math.cos(angle),0,12*Math.sin(angle)));
+      if(Math.hypot(c.x,c.z)>m.userData.radius_m*.95)continue;
+      ray.set(c.clone().add(new THREE.Vector3(0,100,0)),new THREE.Vector3(0,-1,0));const ground=terrain?ray.intersectObject(terrain,false)[0]:null;if(ground)c.y=ground.point.y+1.7;else c.y=center.y+1.7;
+      const dir=target.clone().sub(c),len=dir.length();ray.set(c,dir.normalize());if(ray.intersectObjects(walls,false).some(h=>h.distance<len-.2))continue;
+      // Penalize locations that are inside or directly against building walls.
+      let clear=0;for(let j=0;j<8;j++){ray.set(c,new THREE.Vector3(Math.cos(j*Math.PI/4),0,Math.sin(j*Math.PI/4)));if((ray.intersectObjects(walls,false)[0]?.distance??150)>2)clear++;}
+      if(clear>score){score=clear;chosen=c;}
+    }
+    if(chosen)result.props={eye:chosen.toArray(),target:target.toArray(),kind:obj.name};
+  }
+  return result;
+ });
+ for(const [name,v] of Object.entries(viewpoints)){
+   await page.evaluate(v=>{const p=window.__ogwPreview;p.camera.fov=65;p.camera.updateProjectionMatrix();p.camera.position.fromArray(v.eye);p.controls.target.fromArray(v.target);p.controls.update();},v);
+   await capture(name==='road'?'04-down-the-street':'05-imported-street-models');
+ }
  const dl=page.waitForEvent('download',{timeout:120000});
  await page.evaluate(()=>{const b=document.getElementById('download');b.disabled=false;b.click();});
  const d=await dl;await d.saveAs(out+'/brickell-200m.glb');
