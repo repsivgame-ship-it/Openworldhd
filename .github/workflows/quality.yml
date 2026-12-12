@@ -1,0 +1,41 @@
+name: Real city quality benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['quality-check.mjs', '.github/workflows/quality.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          run-id: 49020288029
+          github-token: ${{ github.token }}
+          path: published
+      - name: Serve the actual deployed website locally
+        run: |
+          mkdir -p www/Openworldhd
+          tar -xf published/artifact.tar -C www/Openworldhd
+          python3 -m http.server 8080 --directory www > /tmp/ogw-http.log 2>&1 &
+      - name: Install Chromium test runner
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Generate Brickell and download GLB
+        run: node quality-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: brickell-reference-model
+          path: quality-results/
+          retention-days: 30
