@@ -6,6 +6,8 @@ ua={'User-Agent':'Mozilla/5.0 (compatible; OpenWorldHD asset importer)'}
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url,headers=ua),timeout=45) as f:return f.read()
 models={
+ 'car-sedan':('silver-sedan-car',None),
+ 'car-suv':('compact-suv',None),
  'house-florida':('florida-stucco-house',None),
  'house-ranch':('ranch-style-house',None),
  'house-bungalow':('modern-bungalow-house','https://cdn.mint.gg/owned-artifacts/dc9eb91b5df48312d60a1dbd2fb1105a8838f958b7a2be7b038fd2d1ed240b6e'),
