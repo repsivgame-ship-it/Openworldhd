@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {RGBELoader} from 'three/addons/loaders/RGBELoader.js';
 const root = new URL('../assets/realism/', import.meta.url);
 let assets = {}, pending;
 const loader = new THREE.TextureLoader();
@@ -11,7 +12,7 @@ function texture(name, type='diff') {
   }).catch(()=>null);
 }
 export function loadRealMaterials(){
-  return pending ??= Promise.all(['asphalt','pavement','facade','grass'].map(async name=>{
+  return pending ??= Promise.all(['asphalt','pavement','parking','facade','grass'].map(async name=>{
     const [diff,nor,rough]=await Promise.all(['diff','nor','rough'].map(type=>texture(name,type)));
     if(diff)assets[name]={diff,nor,rough};
   }));
@@ -47,10 +48,10 @@ export function upgradeRoadKit(kit){
     if(a.rough){m.roughnessMap=tile(a.rough,nx,ny,false,false,true);m.roughness=1;}
     m.needsUpdate=true;
   };
-  configure(kit.road,'asphalt',3,4);
-  configure(kit.roadLine,'asphalt',3,4,true);
+  configure(kit.road,'asphalt',2,3);
+  configure(kit.roadLine,'asphalt',2,3,true);
   configure(kit.sidewalk,'pavement',1,1,false,true);
-  configure(kit.paved,'pavement',2,2);
+  configure(kit.paved,'parking',2,2);
   return kit;
 }
 export function refineScene(group){
@@ -94,4 +95,23 @@ export function upgradeGround(mesh, size, isGreen) {
   if(hard.length)geo.addGroup(0,hard.length,0);
   if(green.length)geo.addGroup(hard.length,green.length,1);
   mesh.material=[make('pavement',2.4),make('grass',2)];
+}
+
+let outdoorPromise;
+export function setupOutdoorLight(scene,renderer,sun){
+  return outdoorPromise??=(async()=>{
+    const sky=await new RGBELoader().loadAsync(new URL('sky.hdr',root).href);
+    sky.mapping=THREE.EquirectangularReflectionMapping;
+    const pmrem=new THREE.PMREMGenerator(renderer);
+    const filtered=pmrem.fromEquirectangular(sky);
+    scene.environment=filtered.texture;scene.environmentIntensity=.75;
+    scene.background=sky;scene.backgroundIntensity=.75;
+    scene.backgroundBlurriness=0;
+    scene.fog=new THREE.FogExp2(0xc8d7e5,.00065);
+    scene.traverse(o=>{if(o.isHemisphereLight)o.intensity=.55;});
+    sun.intensity=2.2;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
+    renderer.outputColorSpace=THREE.SRGBColorSpace;
+    pmrem.dispose();
+  })().catch(e=>{console.warn('Outdoor HDR unavailable',e.message);outdoorPromise=null;});
 }
