@@ -2,7 +2,11 @@ name: Real city scan review
 on:
   push:
     branches: [photomesh-review]
+    paths: ['scan-review.mjs', 'scan-preview.html']
   workflow_dispatch:
+concurrency:
+  group: real-city-scan-review
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
