@@ -6,6 +6,7 @@ assets=web/'assets/realism'
 assets.mkdir(parents=True,exist_ok=True)
 shutil.copyfile('real-materials.js',src/'real-materials.js')
 shutil.copyfile('architecture.js',src/'architecture.js')
+shutil.copyfile('urban-props.js',src/'urban-props.js')
 ua={'User-Agent':'OpenWorldHD/2.0 (build-time texture importer; github.com/repsivgame-ship-it/Openworldhd)'}
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url,headers=ua),timeout=30) as f:return f.read()
@@ -36,6 +37,38 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(
 for name in ['asphalt','pavement','grass']:
     if not (assets/f'{name}-diff.jpg').exists():raise RuntimeError('Required photo texture missing: '+name)
 (assets/'CREDITS.txt').write_text('Poly Haven CC0 materials: asphalt_02, concrete_pavement_02, concrete_tile_facade, leafy_grass. https://polyhaven.com/our-api — Powered by Poly Haven.\n')
+# Real, separately downloaded 3D props (not primitive placeholder meshes).
+from urllib.parse import urljoin,unquote,urlparse
+props=assets/'props'
+props.mkdir(exist_ok=True)
+def download_palm():
+    url='https://cdn.mint.gg/owned-artifacts/0a2d550bda23727dbfe230ea8859ae7fe8587d850e653f1fe4bcbc9f9b60f25f'
+    data=get(url)
+    if data[:4]!=b'glTF' or len(data)>16_000_000:raise ValueError('palm not a usable GLB')
+    (props/'palm.glb').write_bytes(data)
+    print('MODEL_READY palm',len(data))
+def download_lamp():
+    slug='street_lamp_01'
+    meta=json.loads(get('https://api.polyhaven.com/files/'+slug))
+    fmt=meta['gltf']['1k']['gltf']
+    url=fmt['url']
+    data=get(url);doc=json.loads(data)
+    base=props/'lamp';base.mkdir(exist_ok=True)
+    for entry in doc.get('buffers',[])+doc.get('images',[]):
+        uri=entry.get('uri','')
+        if not uri or uri.startswith('data:'):continue
+        rel=pathlib.PurePosixPath(unquote(uri))
+        if rel.is_absolute() or '..' in rel.parts or urlparse(uri).scheme:raise ValueError('unexpected model dependency path')
+        target=base.joinpath(*rel.parts);target.parent.mkdir(parents=True,exist_ok=True)
+        target.write_bytes(get(urljoin(url,uri)))
+    (base/'street_lamp_01_1k.gltf').write_bytes(data)
+    print('MODEL_READY street_lamp_01',sum(p.stat().st_size for p in base.rglob('*') if p.is_file()))
+for fn in [download_palm,download_lamp]:
+    try:fn()
+    except Exception as e:print('MODEL_UNAVAILABLE',fn.__name__,str(e))
+if not (props/'palm.glb').exists() and not (props/'lamp/street_lamp_01_1k.gltf').exists():raise RuntimeError('No real street prop model could be downloaded')
+(props/'CREDITS.txt').write_text('Palm tree: Mint, https://mint.gg/free-3d-models/palm-tree (CC0). Street lamp 01: Poly Haven, https://polyhaven.com/a/street_lamp_01 (CC0). Placements are generated, not mapped.\n')
+
 def edit(file,fn):
     path=web/file;s=path.read_text();t=fn(s)
     if t==s: raise RuntimeError('No changes in '+file)
@@ -47,7 +80,7 @@ def roads(s):
     return s+"\nexport function createRoadKit(...args){ return upgradeRoadKit(createOriginalRoadKit(...args)); }\n"
 edit('src/roads.js',roads)
 def mesh(s):
-    s="import { upgradeGround } from './real-materials.js';\nimport { makeArchitecture } from './architecture.js';\n"+s
+    s="import { upgradeGround } from './real-materials.js';\nimport { makeArchitecture } from './architecture.js';\nimport { addUrbanProps } from './urban-props.js';\n"+s
     s=s.replace('const group = new THREE.Group();','const group = new THREE.Group();\n  const architecture = makeArchitecture();',1)
     marker2='const shopTile = shopOk && kit.shop(shopPick, GROUND_FLOOR);'
     if marker2 not in s:raise RuntimeError('Facade hook missing')
@@ -55,14 +88,20 @@ def mesh(s):
     s=s.replace('// ---- trees\n','architecture.addTo(group);\n  // ---- trees\n',1)
     marker='terrain.sink(onRoad, 0.3);'
     if marker not in s:raise RuntimeError('Ground hook missing')
-    return s.replace(marker,marker+"\n  if (!ortho) {\n    const greenAt = polygonIndex((nature?.vegetation || []).map(toLocalPoly).filter(p => p.outer.length >= 3));\n    upgradeGround(terrain.mesh, size, (x,n) => !onRoad(x,n) && greenAt(x,n));\n  }",1)
+    s=s.replace(marker,marker+"\n  if (!ortho) {\n    const greenAt = polygonIndex((nature?.vegetation || []).map(toLocalPoly).filter(p => p.outer.length >= 3));\n    upgradeGround(terrain.mesh, size, (x,n) => !onRoad(x,n) && greenAt(x,n));\n  }",1)
+    marker3='  return {\n    group,\n    count: kept,'
+    if marker3 not in s:raise RuntimeError('Street prop hook missing')
+    return s.replace(marker3,"  const noProps = polygonIndex(footprints.map(outer => ({outer, holes: []})));\n  const carriageway = carriagewayIndex(localRoads);\n  addUrbanProps(group, {roads: localRoads, radius, terrainAt, blocked:(x,n)=>noProps(x,n)||!!waterAt(x,n)||carriageway(x,n), lat:proj.lat0, lon:proj.lon0});\n"+marker3,1)
 edit('src/mesh.js',mesh)
 def app(s):
-    s="import { loadRealMaterials, refineScene } from './real-materials.js';\n"+s
-    s,n=re.subn(r'async function build\(\)\s*\{',lambda m:m.group(0)+'\n  await loadRealMaterials();',s,count=1)
+    s="import { loadRealMaterials, refineScene } from './real-materials.js';\nimport { loadUrbanProps } from './urban-props.js';\n"+s
+    s,n=re.subn(r'async function build\(\)\s*\{',lambda m:m.group(0)+'\n  await Promise.all([loadRealMaterials(), loadUrbanProps()]);',s,count=1)
     if n!=1:raise RuntimeError('Build hook missing')
     s,n=re.subn(r'(state\.model\s*=\s*group;)',r'refineScene(group);\n  \1',s,count=1)
     if n!=1:raise RuntimeError('Model hook missing')
+    s=s.replace('if (o.name === \'street-props\') o.visible = $(\'genProps\').checked;','') if False else s
+    s=s.replace('const need = VISIBLE[o.name];',"if (o.name === 'street-props') o.visible = $('genProps').checked;\n    const need = VISIBLE[o.name];",1)
+    s=s.replace("'genSidewalks', 'genMarkings'", "'genSidewalks', 'genMarkings', 'genProps'")
     s=s.replace('if (o.material) { o.material.map?.dispose(); o.material.dispose(); }','if (o.material) { for(const m of (Array.isArray(o.material)?o.material:[o.material])) {m.map?.dispose(); m.normalMap?.dispose(); m.roughnessMap?.dispose(); m.dispose();} }')
     return s
 edit('src/app.js',app)
@@ -78,6 +117,8 @@ def html(s):
             v=re.sub(r'(<option\b[^>]*value=["\']ultra["\'][^>]*)(>)',r'\1 selected\2',v,count=1,flags=re.I)
         return v
     s=re.sub(r'<select\b[^>]*>.*?</select>',select,s,flags=re.S|re.I)
+    s=s.replace('id="genMarkings"','id="genMarkings"',1)
+    s=s.replace('<button id="build"', '<label class="check"><input type="checkbox" id="genProps" checked> 3D street props (estimated placement)</label><button id="build"',1)
     s=s.replace('Generated details','Optional generated details')
     s=s.replace('Build the 3D map','Build realistic 3D city')
     s=s.replace('<button id="build"', '<p class="realism-credit">Photographic street materials by <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven (CC0)</a>. Building geometry is based on map data; facade appearance is estimated.</p><button id="build"',1)
@@ -92,4 +133,8 @@ header{background:#1d2122}header::after{display:none}.wordmark{font-family:Inter
 button.primary{color:#fff}.stepper{background:var(--bg-2)}
 @media(max-width:600px){.check{white-space:normal;min-height:36px}.step-body{gap:11px}input[type=search],select{min-height:40px}}
 """)
+vendor=web/'vendor.mjs'
+v=vendor.read_text()
+v=v.replace("export const VENDOR = {","export const VENDOR = {\\n  'vendor/three/addons/loaders/GLTFLoader.js': join(nm, 'three/examples/jsm/loaders/GLTFLoader.js'),",1)
+vendor.write_text(v)
 print('Realism upgrade prepared.')
