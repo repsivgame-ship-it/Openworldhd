@@ -21,8 +21,8 @@ try{
  for(let ix=1;ix<8;ix++)for(let iz=1;iz<8;iz++){const x=box.min.x+size.x*ix/8,z=box.min.z+size.z*iz/8;ray.set(new T.Vector3(x,box.max.y+1,z),down);const hit=ray.intersectObjects(objects,false)[0];if(hit&&hit.point.y<box.min.y+size.y*.25)hits.push(hit.point.toArray());}
  return hits;};
  // Walk only on the existing modeled street surfaces. Use metre-scale eye height.
- const ground=[],solid=[],ray=new T.Raycaster(),down=new T.Vector3(0,-1,0),pos=new T.Vector3(-40.73822312636792,2.0905894700004646,-18.78006746197866),start=pos.clone();
- let walking=true,yaw=-Math.PI*.72,pitch=0,manual=false,last=performance.now(),drag=null,jx=0,jy=0;
+ const ground=[],solid=[],ray=new T.Raycaster(),down=new T.Vector3(0,-1,0),pos=new T.Vector3(-19.01819719237835,2.09058702488662476,4.272247444699204),start=pos.clone();
+ let walking=true,yaw=-Math.atan2(12,10),pitch=0,manual=false,last=performance.now(),drag=null,jx=0,jy=0;
  const keys=new Set(),el=renderer.domElement;
  g.scene.traverse(o=>{if(!o.isMesh)return;o.geometry.computeBoundingBox();const b=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);const n=o.name+' '+o.material?.name;if(/road|street|pavement|ground|sidewalk/i.test(n))ground.push(o);if(b.max.y-b.min.y>.25&&b.max.y>0.6&&b.min.y<3.8&&!/sky|leaf|leaves|grass/i.test(n))solid.push({o,b});});
  function floorAt(x,z,y){ray.set(new T.Vector3(x,y+1,z),down);ray.far=3.8;const h=ray.intersectObjects(ground,false)[0];return h?.point.y;}
@@ -35,11 +35,13 @@ try{
  el.onpointerdown=e=>{manual=true;drag=[e.clientX,e.clientY];el.setPointerCapture(e.pointerId)};el.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.0035;pitch=T.MathUtils.clamp(pitch-(e.clientY-drag[1])*.0035,-1.45,1.45);drag=[e.clientX,e.clientY]};el.onpointerup=el.onpointercancel=()=>drag=null;
  const joy=document.getElementById('joy');function joyMove(e){manual=true;const b=joy.getBoundingClientRect();jx=T.MathUtils.clamp((e.clientX-b.left-55)/40,-1,1);jy=T.MathUtils.clamp((e.clientY-b.top-55)/40,-1,1);document.getElementById('knob').style.transform='translate('+jx*32+'px,'+jy*32+'px)';}joy.onpointerdown=e=>{joy.setPointerCapture(e.pointerId);joyMove(e)};joy.onpointermove=e=>{if(joy.hasPointerCapture(e.pointerId))joyMove(e)};joy.onpointerup=joy.onpointercancel=()=>{jx=jy=0;document.getElementById('knob').style.transform='none';};
  document.getElementById('mode').onclick=()=>{manual=true;walking=!walking;pos.copy(start);if(!walking)pos.y+=22;document.getElementById('mode').textContent=walking?'Drohne':'Zu Fuß';};
- document.getElementById('reset').onclick=()=>{manual=true;walking=true;pos.copy(start);yaw=-Math.PI*.72;pitch=0;document.getElementById('mode').textContent='Drohne';};
+ document.getElementById('reset').onclick=()=>{manual=true;walking=true;pos.copy(start);yaw=-Math.atan2(12,10);pitch=0;document.getElementById('mode').textContent='Drohne';};
  addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
  window.walkTest=()=>{manual=true;pos.copy(start);const before=pos.clone();for(let i=0;i<20;i++)move(.08,-.06);const delta=pos.distanceTo(before);const after=pos.toArray();return {before:before.toArray(),after,delta,groundMeshes:ground.length,collisionMeshes:solid.length};};
+ window.freeze=()=>renderer.setAnimationLoop(null);
  const originalView=window.view;window.view=(eye,target)=>{manual=false;originalView(eye,target);};
  window.startWalk=()=>{manual=true;pos.copy(start);};
+ renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
  renderer.setAnimationLoop(render);
  document.getElementById('loading').hidden=true;
  window.ready=true;
