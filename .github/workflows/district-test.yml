@@ -1,0 +1,60 @@
+name: Bay District visual and export tests
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Build and publish OpenWorld HD']
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ['district-test.mjs', '.github/workflows/district-test.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: district-visual-test
+  cancel-in-progress: true
+jobs:
+  render:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Locate published build
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          RUN_ID="$EVENT_RUN"
+          if [ -z "$RUN_ID" ]; then RUN_ID=$(gh run list --workflow pages.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId'); fi
+          test -n "$RUN_ID"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          run-id: ${{ steps.source.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: published
+      - name: Serve published site
+        run: |
+          mkdir -p www/Openworldhd
+          tar -xf published/artifact.tar -C www/Openworldhd
+          test -f www/Openworldhd/district/index.html
+          python3 -m http.server 8080 --directory www > /tmp/ogw-http.log 2>&1 &
+      - name: Install Chromium
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Render city and export GLB
+        run: node district-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bay-district
+          path: district-results/
+          retention-days: 30
