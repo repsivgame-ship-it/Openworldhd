@@ -33,12 +33,20 @@ def material(pair):
                 (assets/f'{name}-{kind}.jpg').write_bytes(data)
                 print('Texture ready',name,kind,len(data));break
             except Exception as e: print('Texture download failed',name,kind,str(e))
-pairs=[('asphalt','asphalt_02'),('pavement','concrete_pavement_02'),('facade','concrete_tile_facade'),('grass','leafy_grass')]
+pairs=[('asphalt','asphalt_04'),('pavement','concrete_pavement'),('parking','clean_asphalt'),('facade','concrete_tile_facade'),('grass','leafy_grass')]
 with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(material,pairs))
 # Do not publish a cosmetic update pretending the photographic materials are present.
-for name in ['asphalt','pavement','grass']:
+for name in ['asphalt','pavement','grass','parking']:
     if not (assets/f'{name}-diff.jpg').exists():raise RuntimeError('Required photo texture missing: '+name)
-(assets/'CREDITS.txt').write_text('Poly Haven CC0 materials: asphalt_02, concrete_pavement_02, concrete_tile_facade, leafy_grass. https://polyhaven.com/our-api — Powered by Poly Haven.\n')
+(assets/'CREDITS.txt').write_text('Poly Haven CC0 materials: asphalt_04, concrete_pavement, clean_asphalt, concrete_tile_facade, leafy_grass. https://polyhaven.com/our-api — Powered by Poly Haven.\n')
+# Genuine cloud panorama and image-based lighting (CC0, no city backdrop).
+sky_slug='kloofendal_48d_partly_cloudy_puresky'
+sky_meta=json.loads(get('https://api.polyhaven.com/files/'+sky_slug))
+sky=get(sky_meta['hdri']['2k']['hdr']['url'])
+if not sky.startswith(b'#?'):raise RuntimeError('Invalid HDR sky')
+(assets/'sky.hdr').write_bytes(sky)
+with (assets/'CREDITS.txt').open('a') as f:f.write('Kloofendal 48d Partly Cloudy (Pure Sky), Greg Zaal and Jarod Guest, Poly Haven CC0.\\n')
+print('SKY_HDR_READY',len(sky))
 # Real, separately downloaded 3D props (not primitive placeholder meshes).
 from urllib.parse import urljoin,unquote,urlparse
 props=assets/'props'
@@ -106,14 +114,14 @@ def mesh(s):
     s=s.replace('// ---- trees\n','architecture.addTo(group);\n  assetBuildings.finish();\n  facadeModules.finish();\n  // ---- trees\n',1)
     marker='terrain.sink(onRoad, 0.3);'
     if marker not in s:raise RuntimeError('Ground hook missing')
-    s=s.replace(marker,marker+"\n  if (!ortho) {\n    const greenAt = polygonIndex((nature?.vegetation || []).map(toLocalPoly).filter(p => p.outer.length >= 3));\n    upgradeGround(terrain.mesh, size, (x,n) => !onRoad(x,n) && greenAt(x,n));\n  }",1)
+    s=s.replace(marker,marker+"\n  if (!ortho) {\n    const greenAt = polygonIndex((nature?.vegetation || []).map(toLocalPoly).filter(p => p.outer.length >= 3));\n    const mostlyResidential = buildings.filter(b=>/house|residential|detached|semidetached|apartments/.test(String(b.tags?.building||b.tags?.usage||''))).length > buildings.length*.35;\n    const nearStreet = corridorIndex(localRoads.filter(r=>!r.bridge),r=>roadReach(r,3));\n    upgradeGround(terrain.mesh, size, (x,n) => !onRoad(x,n) && (greenAt(x,n) || (mostlyResidential && !nearStreet(x,n))));\n  }",1)
     marker3='  return {\n    group,\n    count: kept,'
     if marker3 not in s:raise RuntimeError('Street prop hook missing')
     return s.replace(marker3,"  const noProps = polygonIndex(footprints.map(outer => ({outer, holes: []})));\n  const carriageway = carriagewayIndex(localRoads);\n  addUrbanProps(group, {roads: localRoads, radius, terrainAt, blocked:(x,n)=>noProps(x,n)||!!waterAt(x,n)||carriageway(x,n), lat:proj.lat0, lon:proj.lon0});\n"+marker3,1)
 edit('src/mesh.js',mesh)
 def app(s):
-    s="import { loadRealMaterials, refineScene } from './real-materials.js';\nimport { loadUrbanProps } from './urban-props.js';\nimport { loadBuildingAssets } from './asset-buildings.js';\nimport { loadFacadeModules } from './facade-modules.js';\n"+s
-    s,n=re.subn(r'async function build\(\)\s*\{',lambda m:m.group(0)+'\n  await Promise.all([loadRealMaterials(), loadUrbanProps(), loadBuildingAssets(), loadFacadeModules()]);',s,count=1)
+    s="import { loadRealMaterials, refineScene, setupOutdoorLight } from './real-materials.js';\nimport { loadUrbanProps } from './urban-props.js';\nimport { loadBuildingAssets } from './asset-buildings.js';\nimport { loadFacadeModules } from './facade-modules.js';\n"+s
+    s,n=re.subn(r'async function build\(\)\s*\{',lambda m:m.group(0)+'\n  await Promise.all([loadRealMaterials(), loadUrbanProps(), loadBuildingAssets(), loadFacadeModules(), setupOutdoorLight(scene, renderer, sun)]);',s,count=1)
     if n!=1:raise RuntimeError('Build hook missing')
     s,n=re.subn(r'(state\.model\s*=\s*group;)',r'refineScene(group);\n  \1',s,count=1)
     if n!=1:raise RuntimeError('Model hook missing')
@@ -127,7 +135,7 @@ def app(s):
     return s
 edit('src/app.js',app)
 def html(s):
-    for id in ['genTrees']:
+    for id in []:
         s=re.sub(r'(<input\b[^>]*\bid="'+id+r'"[^>]*?)\schecked(?:="checked")?(?=[\s/>])',r'\1',s,count=1)
     s=re.sub(r'(<select\b[^>]*id="imagery"[^>]*>)(.*?)(</select>)',lambda m:m.group(1)+re.sub(r'\sselected(?:="selected")?(?=[\s>])','',m.group(2)).replace('value="none"','value="none" selected').replace('No imagery','Game ground (real materials, no aerial photo)')+m.group(3),s,count=1,flags=re.S)
     # Use the highest profile by default when the existing HD quality selector has an Ultra option.
@@ -139,6 +147,7 @@ def html(s):
         return v
     s=re.sub(r'<select\b[^>]*>.*?</select>',select,s,flags=re.S|re.I)
     s=s.replace('<button id="build"', '<label class="check"><input type="checkbox" id="genProps" checked> 3D street props (estimated placement)</label><button id="build"',1)
+    s=s.replace('id="radius" type="range" min="100" max="1000" step="50" value="300"','id="radius" type="range" min="100" max="1000" step="50" value="600"')
     s=s.replace('Generated details','Optional generated details')
     s=s.replace('Build the 3D map','Build realistic 3D city')
     s=s.replace('<button id="build"', '<p class="realism-credit">Photographic street materials by <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven (CC0)</a>. Map footprints and height estimates are matched to imported CC0 building models where proportions fit; other buildings use the original generator.</p><button id="build"',1)
@@ -158,6 +167,7 @@ ht=hd.read_text().replace('if (!p.normal || !mat.map','if (mat.normalMap || !p.n
 hd.write_text(ht)
 vendor=web/'vendor.mjs'
 v=vendor.read_text()
-v=v.replace("export const VENDOR = {","export const VENDOR = {\n  'vendor/three/addons/loaders/GLTFLoader.js': join(nm, 'three/examples/jsm/loaders/GLTFLoader.js'),",1)
+v=v.replace("export const VENDOR = {","export const VENDOR = {\n  'vendor/three/addons/loaders/GLTFLoader.js': join(nm, 'three/examples/jsm/loaders/GLTFLoader.js'),\n  'vendor/three/addons/loaders/RGBELoader.js': join(nm, 'three/examples/jsm/loaders/RGBELoader.js'),",1)
 vendor.write_text(v)
+print('Sky and real materials ready.')
 print('Realism upgrade prepared.')
