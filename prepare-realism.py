@@ -99,7 +99,7 @@ def app(s):
     if n!=1:raise RuntimeError('Build hook missing')
     s,n=re.subn(r'(state\.model\s*=\s*group;)',r'refineScene(group);\n  \1',s,count=1)
     if n!=1:raise RuntimeError('Model hook missing')
-    s=s.replace('if (o.name === \'street-props\') o.visible = $(\'genProps\').checked;','') if False else s
+    s=s.replace('group.userData = {','group.userData = {\n    ...group.userData,',1)
     s=s.replace('const need = VISIBLE[o.name];',"if (o.name === 'street-props') o.visible = $('genProps').checked;\n    const need = VISIBLE[o.name];",1)
     s=s.replace("'genSidewalks', 'genMarkings'", "'genSidewalks', 'genMarkings', 'genProps'")
     s=s.replace('if (o.material) { o.material.map?.dispose(); o.material.dispose(); }','if (o.material) { for(const m of (Array.isArray(o.material)?o.material:[o.material])) {m.map?.dispose(); m.normalMap?.dispose(); m.roughnessMap?.dispose(); m.dispose();} }')
@@ -117,7 +117,6 @@ def html(s):
             v=re.sub(r'(<option\b[^>]*value=["\']ultra["\'][^>]*)(>)',r'\1 selected\2',v,count=1,flags=re.I)
         return v
     s=re.sub(r'<select\b[^>]*>.*?</select>',select,s,flags=re.S|re.I)
-    s=s.replace('id="genMarkings"','id="genMarkings"',1)
     s=s.replace('<button id="build"', '<label class="check"><input type="checkbox" id="genProps" checked> 3D street props (estimated placement)</label><button id="build"',1)
     s=s.replace('Generated details','Optional generated details')
     s=s.replace('Build the 3D map','Build realistic 3D city')
@@ -135,6 +134,6 @@ button.primary{color:#fff}.stepper{background:var(--bg-2)}
 """)
 vendor=web/'vendor.mjs'
 v=vendor.read_text()
-v=v.replace("export const VENDOR = {","export const VENDOR = {\\n  'vendor/three/addons/loaders/GLTFLoader.js': join(nm, 'three/examples/jsm/loaders/GLTFLoader.js'),",1)
+v=v.replace("export const VENDOR = {","export const VENDOR = {\n  'vendor/three/addons/loaders/GLTFLoader.js': join(nm, 'three/examples/jsm/loaders/GLTFLoader.js'),",1)
 vendor.write_text(v)
 print('Realism upgrade prepared.')
