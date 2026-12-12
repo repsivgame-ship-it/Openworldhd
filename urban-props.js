@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const root=new URL('../assets/realism/props/',import.meta.url),loader=new GLTFLoader();
 let models={},pending;
 export function loadUrbanProps(){
-  return pending ??= Promise.all([['palm','palm.glb'],['lamp','lamp/street_lamp_01_1k.gltf']].map(async ([name,file])=>{
+  return pending ??= Promise.all([['palm','palm.glb'],['lamp','lamp/street_lamp_01_1k.gltf'],['car-sedan','../../district/car-sedan.glb'],['car-suv','../../district/car-suv.glb']].map(async ([name,file])=>{
     try {
       const loaded=await loader.loadAsync(new URL(file,root).href);
       const model=loaded.scene;
@@ -12,7 +12,7 @@ export function loadUrbanProps(){
       if(!Number.isFinite(sz.y)||sz.y<.01)throw Error('invalid model bounds');
       const obj=new THREE.Group(),inner=new THREE.Group();inner.add(model);
       inner.position.set(-center.x,-bounds.min.y,-center.z);obj.add(inner);
-      obj.userData.originalHeight=sz.y;
+      obj.userData.originalHeight=sz.y;obj.userData.originalLength=Math.max(sz.x,sz.z);obj.userData.longAxis=sz.x>sz.z?'x':'z';
       obj.traverse(o=>{
         if(!o.isMesh)return;
         o.castShadow=true;o.receiveShadow=true;
@@ -29,7 +29,7 @@ export function addUrbanProps(group,{roads,radius,terrainAt,blocked,lat,lon}){
   const props=new THREE.Group();props.name='street-props';
   const placed=[];
   const maxPalm=Math.min(24,Math.max(4,Math.round(radius/17))),maxLamp=Math.min(32,Math.max(5,Math.round(radius/13)));
-  const counts={palm:0,lamp:0};
+  const counts={palm:0,lamp:0,parkedCars:0};
   function put(kind,x,n,height,angle){
     if(!models[kind]||blocked(x,n)||Math.hypot(x,n)>radius*.96||placed.some(p=>Math.hypot(p[0]-x,p[1]-n)<5))return false;
     const o=models[kind].clone(true);o.name='urban-'+kind;
@@ -56,6 +56,25 @@ export function addUrbanProps(group,{roads,radius,terrainAt,blocked,lat,lon}){
         next+=27;
       }
       travelled+=len;
+    }
+  }
+  // Static background traffic, with human-scale parked cars along wide local roads.
+  const occupied=[];
+  for(const r of [...roads].sort((a,b)=>Math.hypot(...a.line[0])-Math.hypot(...b.line[0]))){
+    if(counts.parkedCars>=32)break;
+    if(r.bridge||r.tunnel||r.width<9||r.width>15||r.kind!=='road'||r.line.length<2)continue;
+    for(let i=1;i<r.line.length&&counts.parkedCars<32;i++){
+      const a=r.line[i-1],b=r.line[i],dx=b[0]-a[0],dn=b[1]-a[1],len=Math.hypot(dx,dn);if(len<25)continue;
+      for(let d=11;d<len-10&&counts.parkedCars<32;d+=19){
+        const side=counts.parkedCars%2?1:-1,offset=r.width*.5-1.1,x=a[0]+dx/len*d-side*dn/len*offset,n=a[1]+dn/len*d+side*dx/len*offset;
+        if(Math.hypot(x,n)>Math.min(radius*.9,260)||occupied.some(p=>Math.hypot(p[0]-x,p[1]-n)<7))continue;
+        const id=counts.parkedCars%3?'car-sedan':'car-suv',m=models[id];if(!m)continue;
+        const o=m.clone(true);o.name='parked-'+id;
+        o.scale.setScalar((id==='car-sedan'?4.55:4.7)/m.userData.originalLength);
+        o.rotation.y=Math.atan2(dx,-dn)+(m.userData.longAxis==='x'?-Math.PI/2:0)+(side===1?Math.PI:0);
+        o.position.set(x,terrainAt(x,n)+.09,-n);
+        props.add(o);occupied.push([x,n]);counts.parkedCars++;
+      }
     }
   }
   if(props.children.length)group.add(props);
