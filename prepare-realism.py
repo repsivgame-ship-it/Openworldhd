@@ -114,7 +114,7 @@ def mesh(s):
     s=s.replace('// ---- trees\n','architecture.addTo(group);\n  assetBuildings.finish();\n  facadeModules.finish();\n  // ---- trees\n',1)
     marker='terrain.sink(onRoad, 0.3);'
     if marker not in s:raise RuntimeError('Ground hook missing')
-    s=s.replace(marker,marker+"\n  if (!ortho) {\n    const greenAt = polygonIndex((nature?.vegetation || []).map(toLocalPoly).filter(p => p.outer.length >= 3));\n    const mostlyResidential = buildings.filter(b=>/house|residential|detached|semidetached|apartments/.test(String(b.tags?.building||b.tags?.usage||''))).length > buildings.length*.35;\n    const nearStreet = corridorIndex(localRoads.filter(r=>!r.bridge),r=>roadReach(r,3));\n    upgradeGround(terrain.mesh, size, (x,n) => !onRoad(x,n) && (greenAt(x,n) || (mostlyResidential && !nearStreet(x,n))));\n  }",1)
+    s=s.replace(marker,marker+"\n  if (!ortho) {\n    const greenAt = polygonIndex((nature?.vegetation || []).map(toLocalPoly).filter(p => p.outer.length >= 3));\n    const mostlyResidential = buildings.filter(b=>b.height<10 || /house|residential|detached|semidetached|apartments/.test(String(b.tags?.building||b.tags?.usage||''))).length > buildings.length*.45;\n    const nearStreet = corridorIndex(localRoads.filter(r=>!r.bridge),r=>roadReach(r,.45));\n    upgradeGround(terrain.mesh, size, (x,n) => !onRoad(x,n) && (greenAt(x,n) || (mostlyResidential && !nearStreet(x,n))));\n  }",1)
     marker3='  return {\n    group,\n    count: kept,'
     if marker3 not in s:raise RuntimeError('Street prop hook missing')
     return s.replace(marker3,"  const noProps = polygonIndex(footprints.map(outer => ({outer, holes: []})));\n  const carriageway = carriagewayIndex(localRoads);\n  addUrbanProps(group, {roads: localRoads, radius, terrainAt, blocked:(x,n)=>noProps(x,n)||!!waterAt(x,n)||carriageway(x,n), lat:proj.lat0, lon:proj.lon0});\n"+marker3,1)
@@ -147,7 +147,7 @@ def html(s):
         return v
     s=re.sub(r'<select\b[^>]*>.*?</select>',select,s,flags=re.S|re.I)
     s=s.replace('<button id="build"', '<label class="check"><input type="checkbox" id="genProps" checked> 3D street props (estimated placement)</label><button id="build"',1)
-    s=s.replace('id="radius" type="range" min="100" max="1000" step="50" value="300"','id="radius" type="range" min="100" max="1000" step="50" value="600"')
+    s=s.replace('id="radius" type="range" min="100" max="1000" step="50" value="300"','id="radius" type="range" min="100" max="1000" step="50" value="1000"')
     s=s.replace('Generated details','Optional generated details')
     s=s.replace('Build the 3D map','Build realistic 3D city')
     s=s.replace('<button id="build"', '<p class="realism-credit">Photographic street materials by <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven (CC0)</a>. Map footprints and height estimates are matched to imported CC0 building models where proportions fit; other buildings use the original generator.</p><button id="build"',1)
