@@ -1,0 +1,49 @@
+name: OpenWorld HD staging review
+on:
+  push:
+    branches: [realism-staging]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: realism-staging
+  cancel-in-progress: true
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Assemble candidate
+        run: |
+          mkdir upstream
+          curl --fail --location --retry 3 https://codeload.github.com/perezjoan/opengeoworld/tar.gz/2c42aa20157a79dc4f46555a4166711585046fd8 | tar -xz --strip-components=1 -C upstream
+          base64 -d hd.patch.b64 | gzip -d > hd.patch
+          cd upstream
+          git apply --unidiff-zero ../hd.patch
+          cd ..
+          python3 prepare-realism.py
+          python3 prepare-district.py
+          cd upstream
+          for f in apps/web/src/{asset-buildings,mesh,app}.js; do node --check "$f"; done
+          npx -y pnpm@10.10.0 install --frozen-lockfile
+          OGW_BASE_PATH="/Openworldhd" node scripts/build.mjs
+          mkdir -p ../www
+          mv dist ../www/Openworldhd
+          cd ..
+          python3 -m http.server 8080 --directory www >/tmp/ogw-http.log 2>&1 &
+      - name: Install browser
+        run: |
+          npm install --no-save playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Render and roundtrip GLB
+        run: node quality-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staging-review
+          path: quality-results/
+          retention-days: 7
