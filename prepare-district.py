@@ -6,6 +6,14 @@ ua={'User-Agent':'Mozilla/5.0 (compatible; OpenWorldHD asset importer)'}
 def get(url):
     with urllib.request.urlopen(urllib.request.Request(url,headers=ua),timeout=45) as f:return f.read()
 models={
+ 'house-florida':('florida-stucco-house',None),
+ 'house-ranch':('ranch-style-house',None),
+ 'house-bungalow':('modern-bungalow-house','https://cdn.mint.gg/owned-artifacts/dc9eb91b5df48312d60a1dbd2fb1105a8838f958b7a2be7b038fd2d1ed240b6e'),
+ 'house-family':('suburban-family-house',None),
+ 'house-mediterranean':('mediterranean-villa',None),
+ 'shop-grocery':('corner-grocery-store',None),
+ 'shop-diner':('fast-food-restaurant',None),
+ 'shop-retail':('small-retail-shop-building',None),
  'commercial':('modern-commercial-building','https://cdn.mint.gg/owned-artifacts/3094f93bea5b77c8ff2e29b1de8067310a795b3e6d4f00b5cfbdd3475c5809e5'),
  'office':('glass-office-building','https://cdn.mint.gg/owned-artifacts/b294bbcdb08936495831532c20e5e8ac2c2df669aba54d8dca862fe9159e0090'),
  'corner':('city-block-corner-building',None),
