@@ -1,0 +1,39 @@
+name: Westhafen independent asset library
+on:
+  push:
+    branches: [photomesh-review]
+    paths: ['professional-assets.mjs', '.github/workflows/asset-library.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node game-assets.mjs
+      - run: node professional-assets.mjs
+      - name: Validate downloaded binary files
+        run: |
+          python3 - <<'PY'
+          import json, pathlib,struct
+          root=pathlib.Path('game-site/assets/city')
+          rows=json.loads((root/'manifest.json').read_text())
+          for r in rows:
+              p=root/r['file']
+              with p.open('rb') as f:
+                  magic,version,length=struct.unpack('<4sII',f.read(12))
+              assert magic==b'glTF' and version==2 and length==p.stat().st_size, p
+          pro=json.loads(pathlib.Path('game-site/assets/professional/manifest.json').read_text())
+          print('VERIFIED_LIBRARY',len(rows),len(pro),sum(p.stat().st_size for p in pathlib.Path('game-site/assets').rglob('*') if p.is_file()))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: westhafen-asset-library
+          path: game-site/assets/
+          retention-days: 30
